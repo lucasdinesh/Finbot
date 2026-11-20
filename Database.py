@@ -18,6 +18,7 @@ class Expenses:
     category_id: Optional[int] = None
     payment_method: Optional[str] = None
     local_id: Optional[int] = None
+    member_id: Optional[int] = None
 
 
 class IExpenseRepository(ABC):
@@ -82,6 +83,33 @@ class IExpenseRepository(ABC):
         """Search expenses by name (LIKE)."""
         raise NotImplementedError
 
+    # --- Member (family member / card holder) ---
+
+    @abstractmethod
+    def getMembers(self, user_id: int, includeInactive: bool = False) -> list[tuple]:
+        """Return list of (id, name) members belonging to a user."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def getMember(self, user_id: int, member_id: int) -> tuple | None:
+        """Return (id, name) for a member, or None if it does not belong to the user."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def createMember(self, user_id: int, name: str) -> int:
+        """Create a member, reactivating an existing one with the same name."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def renameMember(self, user_id: int, member_id: int, name: str) -> None:
+        """Rename a member."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def deactivateMember(self, user_id: int, member_id: int) -> None:
+        """Soft-delete a member so historical expenses keep their attribution."""
+        raise NotImplementedError
+
     # --- Category ---
 
     @abstractmethod
@@ -136,7 +164,7 @@ class IExpenseRepository(ABC):
     def addRecurringExpense(
         self, user_id: int, name: str, amount: float,
         category_id: int | None, payment_method: str | None,
-        day_of_month: int,
+        day_of_month: int, member_id: int | None = None,
     ) -> int:
         raise NotImplementedError
 

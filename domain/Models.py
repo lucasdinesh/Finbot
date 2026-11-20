@@ -53,3 +53,4 @@ class RecurringExpense:
     day_of_month: int
     last_generated: Optional[str]
     active: bool
+    member_id: Optional[int] = None

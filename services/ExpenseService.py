@@ -49,6 +49,21 @@ class ExpenseService:
             if pm not in _VALID_PAYMENT_METHODS:
                 raise ValueError("PAYMENT_METHOD_INVALID")
 
+    @staticmethod
+    def _normalizeMemberName(name: str) -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("MEMBER_NAME_EMPTY")
+        name = name.strip()
+        if len(name) > 50:
+            raise ValueError("MEMBER_NAME_TOO_LONG")
+        return name
+
+    def _validateMember(self, user_id: int, member_id: int | None) -> None:
+        if member_id is None:
+            return
+        if not self.repository.getMember(user_id, member_id):
+            raise ValueError("MEMBER_NOT_FOUND")
+
     def createExpense(
         self,
         user_id: int,
@@ -58,6 +73,7 @@ class ExpenseService:
         date: str = None,
         category_id: int = None,
         payment_method: str = None,
+        member_id: int = None,
     ) -> Optional[str]:
         if date:
             self._validateDate(date)
@@ -66,10 +82,11 @@ class ExpenseService:
         self._validateName(name)
         self._validateInstallments(installments)
         self._validatePaymentMethod(payment_method)
+        self._validateMember(user_id, member_id)
 
         logger.info(
-            "Saving expense: user=%d, name=%s, amount=%.2f, installments=%d, date=%s, category_id=%s, payment_method=%s",
-            user_id, name, amount, installments, date or "today", category_id, payment_method,
+            "Saving expense: user=%d, name=%s, amount=%.2f, installments=%d, date=%s, category_id=%s, payment_method=%s, member_id=%s",
+            user_id, name, amount, installments, date or "today", category_id, payment_method, member_id,
         )
         self.repository.add(
             name=name,
@@ -79,6 +96,7 @@ class ExpenseService:
             date=date,
             category_id=category_id,
             payment_method=payment_method,
+            member_id=member_id,
         )
         logger.info("Expense saved successfully")
 
@@ -164,8 +182,35 @@ class ExpenseService:
             self._validateDate(kwargs["date"])
         if "payment_method" in kwargs:
             self._validatePaymentMethod(kwargs["payment_method"])
+        if "member_id" in kwargs and kwargs["member_id"] is not None:
+            expense = self.repository.get(expense_id)
+            self._validateMember(expense.user_id, kwargs["member_id"])
         logger.info("update_expense(id=%d, kwargs=%s)", expense_id, kwargs)
         self.repository.update(expense_id, **kwargs)
+
+    # --- Member ---
+
+    def getMembers(self, user_id: int, includeInactive: bool = False) -> list[tuple]:
+        return self.repository.getMembers(user_id, includeInactive)
+
+    def getMemberNames(self, user_id: int, includeInactive: bool = True) -> dict[int, str]:
+        return dict(self.repository.getMembers(user_id, includeInactive))
+
+    def createMember(self, user_id: int, name: str) -> int:
+        normalized = self._normalizeMemberName(name)
+        return self.repository.createMember(user_id, normalized)
+
+    def renameMember(self, user_id: int, member_id: int, name: str) -> None:
+        normalized = self._normalizeMemberName(name)
+        self._validateMember(user_id, member_id)
+        for existing_id, existing_name in self.repository.getMembers(user_id, includeInactive=True):
+            if existing_id != member_id and existing_name.lower() == normalized.lower():
+                raise ValueError("MEMBER_EXISTS")
+        self.repository.renameMember(user_id, member_id, normalized)
+
+    def deactivateMember(self, user_id: int, member_id: int) -> None:
+        self._validateMember(user_id, member_id)
+        self.repository.deactivateMember(user_id, member_id)
 
     def getCategories(self, user_id: int | None = None) -> list[tuple]:
         return self.repository.getAllCategories(user_id)
@@ -209,7 +254,7 @@ class ExpenseService:
 
     def addRecurringExpense(self, user_id: int, name: str, amount: float,
                               category_id: int | None, payment_method: str | None,
-                              day_of_month: int) -> int:
+                              day_of_month: int, member_id: int | None = None) -> int:
         if not name:
             raise ValueError("NAME_EMPTY")
         if len(name) > 100:
@@ -219,7 +264,8 @@ class ExpenseService:
             self._validatePaymentMethod(payment_method)
         if not isinstance(day_of_month, int) or day_of_month < 1 or day_of_month > 31:
             raise ValueError("DAY_INVALID")
-        return self.repository.addRecurringExpense(user_id, name, amount, category_id, payment_method, day_of_month)
+        self._validateMember(user_id, member_id)
+        return self.repository.addRecurringExpense(user_id, name, amount, category_id, payment_method, day_of_month, member_id)
 
     def getRecurringExpenses(self, user_id: int) -> list[dict]:
         return self.repository.getRecurringExpenses(user_id)

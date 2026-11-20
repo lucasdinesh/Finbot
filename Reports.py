@@ -30,6 +30,23 @@ class MonthlySummary:
     expenses_with_installments: List[ExpenseDetailWithInstallment]  # Enhanced with installment info
     top_expenses: List[tuple]  # List of (name, amount) tuples
     categories_by_total: List[tuple]  # List of (category_name, total_amount) sorted desc
+    members_by_total: List[tuple]  # List of (member_name, total_amount) sorted desc
+
+
+@dataclass
+class PersonReport:
+    """Data class for a single person's monthly report."""
+    user_id: int
+    member_id: int | None
+    member_name: str
+    year: int
+    month: int
+    total_amount: float
+    total_expenses: int
+    expenses_with_installments: List[ExpenseDetailWithInstallment]
+    previous_month_total: float
+    previous_month_count: int
+    categories: dict
 
 
 @dataclass
@@ -142,6 +159,20 @@ class ReportGenerator:
             reverse=True,
         )
 
+        # Aggregate by member (person who made the expense)
+        member_names = dict(self.repository.getMembers(user_id, includeInactive=True))
+        from Messages import MEMBER_NOT_INFORMED
+        member_totals: dict = {}
+        for detail in expenses_with_installments:
+            member_id = detail.expense.member_id
+            key = member_names.get(member_id, MEMBER_NOT_INFORMED) if member_id is not None else MEMBER_NOT_INFORMED
+            member_totals[key] = member_totals.get(key, 0.0) + detail.monthly_amount
+        members_by_total = sorted(
+            member_totals.items(),
+            key=lambda x: x[1],
+            reverse=True,
+        )
+
         return MonthlySummary(
             year=year,
             month=month,
@@ -151,7 +182,100 @@ class ReportGenerator:
             expenses_with_installments=expenses_with_installments,
             top_expenses=top_expenses,
             categories_by_total=categories_by_total,
+            members_by_total=members_by_total,
         )
+
+    def getPersonReport(self, user_id: int, member_id: int | None, year: int, month: int) -> PersonReport:
+        """
+        Generate a monthly report filtered by the person who made the expense.
+
+        Args:
+            user_id: User ID
+            member_id: Member ID, or None for expenses without a person
+            year: Target year
+            month: Target month (1-12)
+
+        Returns:
+            PersonReport object
+        """
+        from Messages import MEMBER_NOT_INFORMED
+
+        members = dict(self.repository.getMembers(user_id, includeInactive=True))
+        member_name = members.get(member_id, MEMBER_NOT_INFORMED) if member_id is not None else MEMBER_NOT_INFORMED
+
+        expenses = self.repository.getByUserAndMonth(user_id, year, month)
+        filtered = [e for e in expenses if e.member_id == member_id]
+
+        details = []
+        total_amount = 0.0
+        for expense in filtered:
+            monthly_amount, current_installment, total_installments = self._calculateInstallmentInfo(
+                expense, year, month
+            )
+            details.append(
+                ExpenseDetailWithInstallment(
+                    expense=expense,
+                    monthly_amount=monthly_amount,
+                    current_installment=current_installment,
+                    total_installments=total_installments,
+                )
+            )
+            total_amount += monthly_amount
+
+        if month == 1:
+            prev_year, prev_month = year - 1, 12
+        else:
+            prev_year, prev_month = year, month - 1
+        previous_expenses = self.repository.getByUserAndMonth(user_id, prev_year, prev_month)
+        previous_filtered = [e for e in previous_expenses if e.member_id == member_id]
+        previous_month_total = sum(
+            self._calculateInstallmentInfo(e, prev_year, prev_month)[0]
+            for e in previous_filtered
+        )
+
+        return PersonReport(
+            user_id=user_id,
+            member_id=member_id,
+            member_name=member_name,
+            year=year,
+            month=month,
+            total_amount=total_amount,
+            total_expenses=len(filtered),
+            expenses_with_installments=details,
+            previous_month_total=previous_month_total,
+            previous_month_count=len(previous_filtered),
+            categories=dict(self.repository.getAllCategories(user_id)),
+        )
+
+    def buildPersonCsv(self, report: PersonReport) -> str:
+        """Build a CSV string for a person report (semicolon separated for Excel pt-BR)."""
+        import csv
+        import io
+
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=";", lineterminator="\n")
+        writer.writerow([
+            "ID", "Data", "Nome", "Valor da Parcela", "Valor Total",
+            "Parcela Atual", "Total de Parcelas", "Categoria", "Forma de Pagamento",
+        ])
+        for detail in report.expenses_with_installments:
+            expense = detail.expense
+            category = report.categories.get(expense.category_id, "Sem categoria")
+            writer.writerow([
+                expense.local_id,
+                expense.date,
+                expense.name,
+                f"{detail.monthly_amount:.2f}",
+                f"{float(expense.amount):.2f}",
+                detail.current_installment,
+                detail.total_installments,
+                category,
+                expense.payment_method or "",
+            ])
+        writer.writerow([
+            "", "", "TOTAL", f"{report.total_amount:.2f}", "", "", "", "", "",
+        ])
+        return output.getvalue()
 
     def getQuickReport(self, user_id: int) -> QuickReport:
         """
@@ -227,7 +351,11 @@ class ReportGenerator:
         Returns:
             Formatted string representation
         """
-        from Messages import MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT, MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES
+        from Messages import (
+            MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT,
+            MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES,
+            MONTHLY_SUMMARY_MEMBERS, MONTHLY_SUMMARY_MEMBER_LINE,
+        )
 
         text = MONTHLY_SUMMARY_HEADER.format(month_name=MONTH_NAMES[summary.month - 1], year=summary.year)
         text += MONTHLY_SUMMARY_TOTAL.format(total=summary.total_amount)
@@ -244,6 +372,50 @@ class ReportGenerator:
             text += MONTHLY_SUMMARY_CATEGORIES
             for name, amount in summary.categories_by_total:
                 text += f"• {name}: R${amount:,.2f}\n"
+
+        if summary.members_by_total:
+            text += MONTHLY_SUMMARY_MEMBERS
+            for name, amount in summary.members_by_total:
+                text += MONTHLY_SUMMARY_MEMBER_LINE.format(name=name, amount=amount)
+
+        return text
+
+    def formatPersonReport(self, report: PersonReport) -> str:
+        """Format a person report as readable text."""
+        from Messages import (
+            PERSON_REPORT_HEADER, PERSON_REPORT_TOTAL, PERSON_REPORT_COUNT,
+            PERSON_REPORT_PREVIOUS, PERSON_REPORT_EXPENSES_HEADER,
+            PERSON_REPORT_EXPENSE_FORMAT, PERSON_REPORT_EMPTY,
+        )
+
+        text = PERSON_REPORT_HEADER.format(
+            name=report.member_name,
+            month_name=MONTH_NAMES[report.month - 1],
+            year=report.year,
+        )
+        text += PERSON_REPORT_TOTAL.format(total=report.total_amount)
+        text += PERSON_REPORT_COUNT.format(count=report.total_expenses)
+        text += PERSON_REPORT_PREVIOUS.format(
+            total=report.previous_month_total,
+            count=report.previous_month_count,
+        )
+
+        if report.expenses_with_installments:
+            text += PERSON_REPORT_EXPENSES_HEADER
+            for detail in sorted(report.expenses_with_installments, key=lambda d: d.monthly_amount, reverse=True):
+                text += PERSON_REPORT_EXPENSE_FORMAT.format(
+                    local_id=detail.expense.local_id,
+                    name=detail.expense.name,
+                    amount=detail.monthly_amount,
+                    current=detail.current_installment,
+                    total=detail.total_installments,
+                )
+        else:
+            text += PERSON_REPORT_EMPTY.format(
+                name=report.member_name,
+                month_name=MONTH_NAMES[report.month - 1],
+                year=report.year,
+            )
 
         return text
 
@@ -297,12 +469,13 @@ class ReportGenerator:
 
         return text
 
-    def formatExpenseList(self, expenses: List[Expenses]) -> str:
+    def formatExpenseList(self, expenses: List[Expenses], member_names: dict | None = None) -> str:
         """
         Format a list of expenses as readable text.
 
         Args:
             expenses: List of Expenses objects
+            member_names: Optional mapping of member_id -> name
 
         Returns:
             Formatted string representation
@@ -310,12 +483,18 @@ class ReportGenerator:
         if not expenses:
             return "Nenhuma despesa encontrada."
 
+        from Messages import MEMBER_NOT_INFORMED
+
         text = "📋 *Despesas:*\n\n"
         for expense in sorted(expenses, key=lambda e: e.local_id or 0):
             text += f"• [#{expense.local_id}] {expense.name}\n"
             text += f"  💵 R${float(expense.amount):,.2f} | "
             text += f"📅 {expense.date} | "
-            text += f"📦 {expense.installment}x\n"
+            text += f"📦 {expense.installment}x"
+            if member_names is not None:
+                member = member_names.get(expense.member_id, MEMBER_NOT_INFORMED)
+                text += f" | 👤 {member}"
+            text += "\n"
 
         return text
 

@@ -9,6 +9,9 @@ from Messages import (
     ADD_PAYMENT_PROMPT, PAYMENT_PIX, PAYMENT_DINHEIRO, PAYMENT_CREDITO,
     ADD_CATEGORY_PROMPT, CATEGORY_OTHER, ADD_CATEGORY_CUSTOM_PROMPT,
     VALUE_INVALID, VALUE_MUST_BE_POSITIVE, NAME_EMPTY, NAME_TOO_LONG,
+    MEMBER_SELECT_PROMPT, MEMBER_NEW_PROMPT, MEMBER_NEW_BUTTON,
+    MEMBER_NOT_INFORMED, MEMBER_SELECT_UNEXPECTED,
+    MEMBER_NAME_EMPTY, MEMBER_NAME_TOO_LONG, MEMBER_NOT_FOUND,
 )
 from utils.Validators import ExpenseValidator
 
@@ -115,7 +118,7 @@ class RecurringHandler(BaseHandler):
         self.state.updateUserState(user_id, "rec_category_id", cat_id)
         self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
         self.bot.answer_callback_query(call.id)
-        self._askDay(chat_id, user_id)
+        self._askMember(chat_id, user_id)
 
     def processCustomCategory(self, message) -> None:
         name = message.text.strip()

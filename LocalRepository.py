@@ -79,6 +79,15 @@ class LocalRepository(IExpenseRepository):
                     active INTEGER NOT NULL DEFAULT 1
                 )"""
             )
+            cursor.execute(
+                """CREATE TABLE IF NOT EXISTS members (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    UNIQUE(user_id, name)
+                )"""
+            )
 
     def _migrate(self) -> None:
         with self.connect() as cursor:
@@ -90,6 +99,13 @@ class LocalRepository(IExpenseRepository):
                 cursor.execute("ALTER TABLE expenses ADD COLUMN payment_method TEXT")
             if 'local_id' not in existing:
                 cursor.execute("ALTER TABLE expenses ADD COLUMN local_id INTEGER DEFAULT 0")
+            if 'member_id' not in existing:
+                cursor.execute("ALTER TABLE expenses ADD COLUMN member_id INTEGER")
+
+            cursor.execute("PRAGMA table_info(recurring_expenses)")
+            rec_cols = {row[1] for row in cursor.fetchall()}
+            if 'member_id' not in rec_cols:
+                cursor.execute("ALTER TABLE recurring_expenses ADD COLUMN member_id INTEGER")
 
             cursor.execute("PRAGMA table_info(categories)")
             cat_cols = {row[1] for row in cursor.fetchall()}
@@ -114,6 +130,7 @@ class LocalRepository(IExpenseRepository):
             category_id=row[6] if len(row) > 6 else None,
             payment_method=row[7] if len(row) > 7 else None,
             local_id=row[8] if len(row) > 8 else None,
+            member_id=row[9] if len(row) > 9 else None,
         )
 
     def get(self, id: int) -> Expenses:
@@ -155,11 +172,11 @@ class LocalRepository(IExpenseRepository):
 
     def getByUserAndLocalId(self, user_id: int, local_id: int) -> Expenses:
         with self.connect() as cursor:
-            cursor.execute("SELECT id, user_id, local_id, name, amount, installment, date, category_id, payment_method FROM expenses WHERE user_id = ? AND local_id = ?", (user_id, local_id))
+            cursor.execute("SELECT id, user_id, local_id, name, amount, installment, date, category_id, payment_method, member_id FROM expenses WHERE user_id = ? AND local_id = ?", (user_id, local_id))
             row = cursor.fetchone()
             if row is None:
                 raise ValueError(f"Expense with user_id={user_id} and local_id={local_id} does not exist")
-            return Expenses(id=row[0], user_id=row[1], local_id=row[2], name=row[3], amount=row[4], installment=row[5], date=row[6], category_id=row[7], payment_method=row[8])
+            return Expenses(id=row[0], user_id=row[1], local_id=row[2], name=row[3], amount=row[4], installment=row[5], date=row[6], category_id=row[7], payment_method=row[8], member_id=row[9])
 
     def getTotalByMonth(self, user_id: int, year: int, month: int) -> float:
         with self.connect() as cursor:
@@ -191,26 +208,27 @@ class LocalRepository(IExpenseRepository):
         date = kwargs.get("date")
         category_id = kwargs.get("category_id")
         payment_method = kwargs.get("payment_method")
+        member_id = kwargs.get("member_id")
 
         logger.info(
-            "DB INSERT: name=%s, amount=%s, installment=%s, user_id=%s, date=%s, category_id=%s, payment_method=%s",
-            name, amount, installment, user_id, date or "DEFAULT", category_id, payment_method,
+            "DB INSERT: name=%s, amount=%s, installment=%s, user_id=%s, date=%s, category_id=%s, payment_method=%s, member_id=%s",
+            name, amount, installment, user_id, date or "DEFAULT", category_id, payment_method, member_id,
         )
         with self.connect() as cursor:
             if date:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, date, category_id, payment_method),
+                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method, member_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, date, category_id, payment_method, member_id),
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method) VALUES (?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, category_id, payment_method),
+                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method, member_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, category_id, payment_method, member_id),
                 )
         logger.info("DB INSERT completed")
 
     def update(self, id: int, **kwargs: object) -> None:
-        allowed = {"name", "amount", "installment", "date", "category_id", "payment_method"}
+        allowed = {"name", "amount", "installment", "date", "category_id", "payment_method", "member_id"}
         update_fields = {k: v for k, v in kwargs.items() if k in allowed}
 
         if not update_fields:
@@ -229,6 +247,63 @@ class LocalRepository(IExpenseRepository):
         with self.connect() as cursor:
             cursor.execute("DELETE FROM expenses WHERE id=?", (id,))
         logger.info("DB DELETE completed")
+
+    # --- Member ---
+
+    def getMembers(self, user_id: int, includeInactive: bool = False) -> list[tuple]:
+        with self.connect() as cursor:
+            if includeInactive:
+                cursor.execute(
+                    "SELECT id, name FROM members WHERE user_id=? ORDER BY name COLLATE NOCASE",
+                    (user_id,),
+                )
+            else:
+                cursor.execute(
+                    "SELECT id, name FROM members WHERE user_id=? AND active=1 ORDER BY name COLLATE NOCASE",
+                    (user_id,),
+                )
+            return cursor.fetchall()
+
+    def getMember(self, user_id: int, member_id: int) -> tuple | None:
+        with self.connect() as cursor:
+            cursor.execute(
+                "SELECT id, name FROM members WHERE user_id=? AND id=?",
+                (user_id, member_id),
+            )
+            return cursor.fetchone()
+
+    def createMember(self, user_id: int, name: str) -> int:
+        with self.connect() as cursor:
+            cursor.execute(
+                "SELECT id FROM members WHERE user_id=? AND LOWER(name)=LOWER(?)",
+                (user_id, name),
+            )
+            row = cursor.fetchone()
+            if row:
+                cursor.execute(
+                    "UPDATE members SET name=?, active=1 WHERE id=?",
+                    (name, row[0]),
+                )
+                return row[0]
+            cursor.execute(
+                "INSERT INTO members (user_id, name) VALUES (?, ?)",
+                (user_id, name),
+            )
+            return cursor.lastrowid
+
+    def renameMember(self, user_id: int, member_id: int, name: str) -> None:
+        with self.connect() as cursor:
+            cursor.execute(
+                "UPDATE members SET name=? WHERE id=? AND user_id=?",
+                (name, member_id, user_id),
+            )
+
+    def deactivateMember(self, user_id: int, member_id: int) -> None:
+        with self.connect() as cursor:
+            cursor.execute(
+                "UPDATE members SET active=0 WHERE id=? AND user_id=?",
+                (member_id, user_id),
+            )
 
     # --- Category ---
 
@@ -345,20 +420,20 @@ class LocalRepository(IExpenseRepository):
     def addRecurringExpense(
         self, user_id: int, name: str, amount: float,
         category_id: int | None, payment_method: str | None,
-        day_of_month: int,
+        day_of_month: int, member_id: int | None = None,
     ) -> int:
         with self.connect() as cursor:
             cursor.execute(
-                """INSERT INTO recurring_expenses (user_id, name, amount, category_id, payment_method, day_of_month)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (user_id, name, amount, category_id, payment_method, day_of_month),
+                """INSERT INTO recurring_expenses (user_id, name, amount, category_id, payment_method, day_of_month, member_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (user_id, name, amount, category_id, payment_method, day_of_month, member_id),
             )
             return cursor.lastrowid
 
     def getRecurringExpenses(self, user_id: int) -> list[dict]:
         with self.connect() as cursor:
             cursor.execute(
-                """SELECT id, name, amount, category_id, payment_method, day_of_month, last_generated, active
+                """SELECT id, name, amount, category_id, payment_method, day_of_month, last_generated, active, member_id
                    FROM recurring_expenses WHERE user_id=? ORDER BY name""",
                 (user_id,),
             )
@@ -373,13 +448,14 @@ class LocalRepository(IExpenseRepository):
                     "day_of_month": row[5],
                     "last_generated": row[6],
                     "active": bool(row[7]),
+                    "member_id": row[8],
                 })
             return results
 
     def getDueRecurringExpenses(self) -> list[dict]:
         with self.connect() as cursor:
             cursor.execute(
-                """SELECT id, user_id, name, amount, category_id, payment_method, day_of_month, last_generated
+                """SELECT id, user_id, name, amount, category_id, payment_method, day_of_month, last_generated, member_id
                    FROM recurring_expenses WHERE active=1""",
             )
             from datetime import datetime
@@ -398,6 +474,7 @@ class LocalRepository(IExpenseRepository):
                         "payment_method": row[5],
                         "day_of_month": row[6],
                         "last_generated": row[7],
+                        "member_id": row[8],
                     })
             return results
 
