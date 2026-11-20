@@ -114,15 +114,6 @@ class TestBudgetMessages:
         assert "200" in msg
 
 
-class TestOcrMessages:
-    def test_scan_confirm_format(self):
-        msg = m.SCAN_CONFIRM.format(
-            store_name="Supermercado", amount=150.0, date="01-06-2026"
-        )
-        assert "Supermercado" in msg
-        assert "150" in msg
-
-
 class TestMonthNames:
     def test_month_names_count(self):
         assert len(m.MONTH_NAMES) == 12

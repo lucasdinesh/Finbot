@@ -169,29 +169,6 @@ DATE_INTERVAL_TOO_LARGE = "❌ O intervalo entre as datas não pode exceder {max
 # Get All Expenses Messages
 GET_ALL_EXPENSES_FORMAT = "{name} - R${amount}"
 
-# OCR / Receipt Messages
-SCAN_PROMPT = "📸 Envie a foto do comprovante que deseja escanear."
-SCAN_PROCESSING = "⏳ Processando imagem... aguarde um momento."
-SCAN_ERROR = "❌ Não foi possível processar a imagem. Tente novamente com uma foto mais nítida e com boa iluminação."
-SCAN_NO_TEXT = "❌ Nenhum texto foi detectado na imagem. Certifique-se de que o comprovante está visível e tente novamente."
-SCAN_CONFIRM = (
-    "📋 *Dados encontrados:*\n\n"
-    "🏪 Estabelecimento: {store_name}\n"
-    "💰 Valor: R$ {amount:.2f}\n"
-    "📅 Data: {date}\n\n"
-    "Confirma o lançamento?"
-)
-SCAN_CONFIRM_LOW_CONFIDENCE = (
-    "⚠️ *Confiança baixa* nos dados extraídos.\n\n"
-    "📄 Texto reconhecido:\n```\n{raw_text}\n```\n\n"
-    "Os dados acima estão corretos?"
-)
-SCAN_EDIT_VALUE = "✏️ Valor atual: *R$ {current:.2f}*\nDigite o valor correto:"
-SCAN_EDIT_NAME = "✏️ Estabelecimento atual: *{current}*\nDigite o nome correto:"
-SCAN_EDIT_DATE = "✏️ Data atual: *{current}*\nDigite a data correta (DD-MM-YYYY) ou 'hoje':"
-SCAN_EDIT_INSTALLMENTS = "✏️ Parcelas atuais: *{current}*\nDigite 'Sim' ou escreva o número correto (1-1000):"
-SCAN_NO_AMOUNT = "❌ Não foi possível identificar o valor no comprovante.\n\nDigite o valor manualmente:"
-
 # Month Names and Weekday Names (localization)
 MONTH_NAMES = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",

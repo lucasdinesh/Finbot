@@ -4,9 +4,7 @@ Orchestrates handlers, services, and state management.
 """
 import datetime
 import logging
-import os
 import sys
-import threading
 from typing import Final
 
 logging.basicConfig(
@@ -20,7 +18,7 @@ logging.info("Application started — logging ready")
 import requests
 import telebot
 from telebot import types
-from Config import TOKEN, local_mode, DATABASE_URL, LLM_ENABLED, LLM_API_KEY, LLM_MODEL, LLM_BASE_URL
+from Config import TOKEN, local_mode, DATABASE_URL
 from Database import IExpenseRepository
 from LocalRepository import LocalRepository
 from CloudDatabase import PostgresRepository
@@ -30,12 +28,9 @@ from Messages import WELCOME_MESSAGE, COMMANDS_HEADER, SEARCH_PROMPT, EDIT_PROMP
 from state.ConversationManager import ConversationManager
 from services.ExpenseService import ExpenseService
 from services.ReportService import ReportService
-from services.OcrService import OcrService
-from services.LlmService import LlamaService
 from handlers.ExpenseHandler import ExpenseHandler
 from handlers.ReportHandler import ReportHandler
 from handlers.DateHandler import DateHandler
-from handlers.ReceiptHandler import ReceiptHandler
 from handlers.CategoryHandler import CategoryHandler
 from handlers.BudgetHandler import BudgetHandler
 from handlers.InsightHandler import InsightHandler
@@ -76,21 +71,10 @@ expense_repo = ExpenseRepositorySingleton.getInstance()
 expense_service = ExpenseService(expense_repo)
 report_service = ReportService(expense_repo)
 
-# Initialize services
-ocr_service = OcrService()
-llm_service = LlamaService(
-    api_key=LLM_API_KEY,
-    model=LLM_MODEL,
-    base_url=LLM_BASE_URL,
-    enabled=LLM_ENABLED,
-)
-ocr_service.llmService = llm_service
-
 # Initialize handlers
 expense_handler = ExpenseHandler(bot, state_manager, expense_service)
 report_handler = ReportHandler(bot, state_manager, report_service)
 date_handler = DateHandler(bot, state_manager, expense_service)
-receipt_handler = ReceiptHandler(bot, state_manager, expense_service, ocr_service)
 category_handler = CategoryHandler(bot, state_manager, expense_service)
 budget_handler = BudgetHandler(bot, state_manager, expense_service)
 insight_handler = InsightHandler(bot, state_manager, expense_service)
@@ -135,9 +119,6 @@ def setupBotCommands():
         types.BotCommand("adicionar_meta", "Cria uma nova meta de economia"),
         types.BotCommand("metas", "Mostra metas de economia"),
         types.BotCommand("contribuir_meta", "Adiciona valor a uma meta"),
-
-        # Comprovante
-        types.BotCommand("foto", "Escanear comprovante com a câmera"),
     ]
     import time
     max_retries = 3
@@ -227,12 +208,6 @@ def getByDateCmd(message):
     date_handler.handleGetByDate(message)
 
 
-@bot.message_handler(commands=['foto'])
-def scanReceiptCmd(message):
-    """Handle /foto command."""
-    receipt_handler.handleScanCommand(message)
-
-
 @bot.message_handler(commands=['buscar'])
 def searchExpenseCmd(message):
     """Handle /buscar command."""
@@ -305,12 +280,6 @@ def contributeGoalCmd(message):
     goal_handler.handleContributeStart(message)
 
 
-@bot.message_handler(content_types=['photo'])
-def photoMessage(message):
-    """Handle any incoming photo message as a receipt scan attempt."""
-    receipt_handler.handlePhotoMessage(message)
-
-
 @bot.message_handler(commands=['deletar'])
 def deleteExpenseCmd(message):
     """Handle /Deletar command."""
@@ -341,7 +310,6 @@ BaseHandler.registerCommands({
     "adicionar_meta": goal_handler.handleAddGoal,
     "metas": goal_handler.handleListGoals,
     "contribuir_meta": goal_handler.handleContributeStart,
-    "foto": receipt_handler.handleScanCommand,
 })
 
 # ============================================================================
@@ -364,49 +332,6 @@ def handleMonthNavCallback(call):
         date_handler.handleMonthNavigation(call)
     except Exception:
         logging.getLogger("financialbot").error("handleMonthNavCallback crashed", exc_info=True)
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith('RECEIPT'))
-def handleReceiptCallback(call):
-    """Handle receipt confirmation / edit / cancel callbacks."""
-    try:
-        if call.data == 'RECEIPT_CONFIRM':
-            receipt_handler.handleConfirm(call)
-        elif call.data.startswith('RECEIPT_EDIT_FIELD') or call.data == 'RECEIPT_EDIT_DONE':
-            receipt_handler.handleEditField(call)
-        elif call.data == 'RECEIPT_EDIT':
-            receipt_handler.handleEdit(call)
-        elif call.data == 'RECEIPT_CANCEL':
-            receipt_handler.handleCancelAction(call)
-    except Exception:
-        logging.getLogger("financialbot").error("handleReceiptCallback crashed", exc_info=True)
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith('RCPAYMENT_'))
-def handleReceiptPaymentCallback(call):
-    """Handle payment method selection in receipt flow."""
-    try:
-        receipt_handler.handleReceiptPaymentCallback(call)
-    except Exception:
-        logging.getLogger("financialbot").error("handleReceiptPaymentCallback crashed", exc_info=True)
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith('RCINST_'))
-def handleReceiptInstallmentCallback(call):
-    """Handle installment selection in receipt flow."""
-    try:
-        receipt_handler.handleReceiptInstallmentCallback(call)
-    except Exception:
-        logging.getLogger("financialbot").error("handleReceiptInstallmentCallback crashed", exc_info=True)
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith('RCCAT_'))
-def handleReceiptCategoryCallback(call):
-    """Handle category selection in receipt flow."""
-    try:
-        receipt_handler.handleReceiptCategoryCallback(call)
-    except Exception:
-        logging.getLogger("financialbot").error("handleReceiptCategoryCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('PAYMENT'))
@@ -528,17 +453,6 @@ def generateRecurringExpenses():
 
 
 if __name__ == "__main__":
-    # Pre-download OCR models at startup (non-blocking — runs in background)
-    def _warmOcr():
-        try:
-            ocr_service._getOcr()
-            logging.getLogger("financialbot").info("OCR warm-up complete")
-        except Exception as exc:
-            logging.getLogger("financialbot").warning("OCR warm-up failed: %s", exc)
-    threading.Thread(target=_warmOcr, daemon=True).start()
-
-    llm_service.warmUp()
-
     # Generate due recurring expenses
     generateRecurringExpenses()
 
