@@ -1,8 +1,8 @@
 """Handler for /insights command."""
 from datetime import datetime
-from handlers.base_handler import BaseHandler
-from services.expense_service import ExpenseService
-from messages import (
+from handlers.BaseHandler import BaseHandler
+from services.ExpenseService import ExpenseService
+from Messages import (
     INSIGHT_HEADER, INSIGHT_TOTAL, INSIGHT_COUNT, INSIGHT_CATEGORY_LINE,
     INSIGHT_NO_DATA, INSIGHT_ARROW_UP, INSIGHT_ARROW_DOWN, INSIGHT_ARROW_SAME,
     INSIGHT_NEW, INSIGHT_NONE, MONTH_NAMES,
@@ -15,7 +15,7 @@ class InsightHandler(BaseHandler):
         super().__init__(bot, state_manager)
         self.expense_service = expense_service
 
-    def handle_insights(self, message) -> None:
+    def handleInsights(self, message) -> None:
         now = datetime.now()
         user_id = message.from_user.id
         current_month = now.month
@@ -28,11 +28,11 @@ class InsightHandler(BaseHandler):
             prev_month = current_month - 1
             prev_year = current_year
 
-        current_expenses = self.expense_service.get_expenses_by_month(user_id, current_year, current_month)
-        prev_expenses = self.expense_service.get_expenses_by_month(user_id, prev_year, prev_month)
+        current_expenses = self.expense_service.getExpensesByMonth(user_id, current_year, current_month)
+        prev_expenses = self.expense_service.getExpensesByMonth(user_id, prev_year, prev_month)
 
         if not current_expenses and not prev_expenses:
-            self.send_info(message.chat.id, INSIGHT_NO_DATA)
+            self.sendInfo(message.chat.id, INSIGHT_NO_DATA)
             return
 
         current_total = sum(e.amount / max(e.installment, 1) for e in current_expenses)
@@ -52,7 +52,7 @@ class InsightHandler(BaseHandler):
             count_change=len(current_expenses) - len(prev_expenses),
         )
 
-        categories = self.expense_service.get_categories(user_id)
+        categories = self.expense_service.getCategories(user_id)
         cat_map = dict(categories)
         cat_map[None] = "Sem categoria"
 
@@ -95,4 +95,4 @@ class InsightHandler(BaseHandler):
                 arrow=arrow,
             )
 
-        self.send_info(message.chat.id, text)
+        self.sendInfo(message.chat.id, text)

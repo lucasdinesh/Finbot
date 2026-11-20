@@ -6,3 +6,4 @@ __pycache__/
 finance.db
 .env
 ocr_metrics/
+ocr-analysis/

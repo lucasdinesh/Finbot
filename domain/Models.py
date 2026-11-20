@@ -1,7 +1,7 @@
 """Domain models for financial tracking."""
 from dataclasses import dataclass
 from typing import Optional
-from database import Expenses
+from Database import Expenses
 
 
 @dataclass

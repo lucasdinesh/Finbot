@@ -20,27 +20,27 @@ logging.info("Application started — logging ready")
 import requests
 import telebot
 from telebot import types
-from config import TOKEN, local_mode, DATABASE_URL, LLM_ENABLED, LLM_API_KEY, LLM_MODEL, LLM_BASE_URL
-from database import IExpenseRepository
-from local_repository import LocalRepository
-from cloud_database import PostgresRepository
-from messages import WELCOME_MESSAGE, COMMANDS_HEADER, SEARCH_PROMPT, EDIT_PROMPT
+from Config import TOKEN, local_mode, DATABASE_URL, LLM_ENABLED, LLM_API_KEY, LLM_MODEL, LLM_BASE_URL
+from Database import IExpenseRepository
+from LocalRepository import LocalRepository
+from CloudDatabase import PostgresRepository
+from Messages import WELCOME_MESSAGE, COMMANDS_HEADER, SEARCH_PROMPT, EDIT_PROMPT
 
 # Import layers
-from state.conversation_manager import ConversationManager
-from services.expense_service import ExpenseService
-from services.report_service import ReportService
-from services.ocr_service import OcrService
-from services.llm_service import LlamaService
-from handlers.expense_handler import ExpenseHandler
-from handlers.report_handler import ReportHandler
-from handlers.date_handler import DateHandler
-from handlers.receipt_handler import ReceiptHandler
-from handlers.category_handler import CategoryHandler
-from handlers.budget_handler import BudgetHandler
-from handlers.insight_handler import InsightHandler
-from handlers.recurring_handler import RecurringHandler
-from handlers.goal_handler import GoalHandler
+from state.ConversationManager import ConversationManager
+from services.ExpenseService import ExpenseService
+from services.ReportService import ReportService
+from services.OcrService import OcrService
+from services.LlmService import LlamaService
+from handlers.ExpenseHandler import ExpenseHandler
+from handlers.ReportHandler import ReportHandler
+from handlers.DateHandler import DateHandler
+from handlers.ReceiptHandler import ReceiptHandler
+from handlers.CategoryHandler import CategoryHandler
+from handlers.BudgetHandler import BudgetHandler
+from handlers.InsightHandler import InsightHandler
+from handlers.RecurringHandler import RecurringHandler
+from handlers.GoalHandler import GoalHandler
 
 
 class ExpenseRepositorySingleton:
@@ -48,7 +48,7 @@ class ExpenseRepositorySingleton:
     _instance: IExpenseRepository = None
 
     @staticmethod
-    def get_instance() -> IExpenseRepository:
+    def getInstance() -> IExpenseRepository:
         if ExpenseRepositorySingleton._instance is None:
             if local_mode:
                 ExpenseRepositorySingleton._instance = LocalRepository()
@@ -72,7 +72,7 @@ bot = telebot.TeleBot(TOKEN, exception_handler=ExceptionHandler())
 
 # Initialize dependency injection
 state_manager = ConversationManager()
-expense_repo = ExpenseRepositorySingleton.get_instance()
+expense_repo = ExpenseRepositorySingleton.getInstance()
 expense_service = ExpenseService(expense_repo)
 report_service = ReportService(expense_repo)
 
@@ -84,7 +84,7 @@ llm_service = LlamaService(
     base_url=LLM_BASE_URL,
     enabled=LLM_ENABLED,
 )
-ocr_service.llm_service = llm_service
+ocr_service.llmService = llm_service
 
 # Initialize handlers
 expense_handler = ExpenseHandler(bot, state_manager, expense_service)
@@ -101,7 +101,7 @@ goal_handler = GoalHandler(bot, state_manager, expense_service)
 # BOT COMMAND SETUP
 # ============================================================================
 
-def setup_bot_commands():
+def setupBotCommands():
     """Set up available bot commands for Telegram."""
     commands = [
         # Geral
@@ -165,7 +165,7 @@ def setup_bot_commands():
                 time.sleep(2 ** attempt)
 
 
-setup_bot_commands()
+setupBotCommands()
 
 
 # ============================================================================
@@ -173,7 +173,7 @@ setup_bot_commands()
 # ============================================================================
 
 @bot.message_handler(commands=['inicio', 'start'])
-def send_welcome(message):
+def sendWelcome(message):
     """Handle /inicio command."""
     first_name = message.from_user.first_name
     bot.send_message(message.chat.id, WELCOME_MESSAGE.format(first_name=first_name))
@@ -187,7 +187,7 @@ def send_welcome(message):
 
 
 @bot.message_handler(commands=['ajuda'])
-def send_help(message):
+def sendHelp(message):
     """Handle /ajuda command."""
     commands = bot.get_my_commands()
     text = COMMANDS_HEADER
@@ -198,150 +198,150 @@ def send_help(message):
 
 
 @bot.message_handler(commands=['adicionar'])
-def add_expense_cmd(message):
+def addExpenseCmd(message):
     """Handle /adicionar command."""
-    expense_handler.handle_add_command(message)
+    expense_handler.handleAddCommand(message)
 
 
 @bot.message_handler(commands=['resumo_mensal'])
-def monthly_summary_cmd(message):
+def monthlySummaryCmd(message):
     """Handle /resumo_mensal command."""
-    report_handler.handle_monthly_summary(message)
+    report_handler.handleMonthlySummary(message)
 
 
 @bot.message_handler(commands=['relatorio'])
-def quick_report_cmd(message):
+def quickReportCmd(message):
     """Handle /relatorio command."""
-    report_handler.handle_quick_report(message)
+    report_handler.handleQuickReport(message)
 
 
 @bot.message_handler(commands=['listar'])
-def get_all_expenses_cmd(message):
+def getAllExpensesCmd(message):
     """Handle /listar command."""
-    report_handler.handle_get_all(message)
+    report_handler.handleGetAll(message)
 
 
 @bot.message_handler(commands=['buscar_por_data'])
-def get_by_date_cmd(message):
+def getByDateCmd(message):
     """Handle /buscar_por_data command."""
-    date_handler.handle_getbydate(message)
+    date_handler.handleGetByDate(message)
 
 
 @bot.message_handler(commands=['foto'])
-def scan_receipt_cmd(message):
+def scanReceiptCmd(message):
     """Handle /foto command."""
-    receipt_handler.handle_scan_command(message)
+    receipt_handler.handleScanCommand(message)
 
 
 @bot.message_handler(commands=['buscar'])
-def search_expense_cmd(message):
+def searchExpenseCmd(message):
     """Handle /buscar command."""
-    expense_handler.handle_search_command(message)
+    expense_handler.handleSearchCommand(message)
 
 
 @bot.message_handler(commands=['editar'])
-def edit_expense_cmd(message):
+def editExpenseCmd(message):
     """Handle /editar command."""
-    expense_handler.handle_edit_command(message)
+    expense_handler.handleEditCommand(message)
 
 
 @bot.message_handler(commands=['categorias'])
-def categories_cmd(message):
+def categoriesCmd(message):
     """Handle /categorias command."""
-    category_handler.handle_list_categories(message)
+    category_handler.handleListCategories(message)
 
 
 @bot.message_handler(commands=['definir_orcamento'])
-def set_budget_cmd(message):
+def setBudgetCmd(message):
     """Handle /definir_orcamento command."""
-    budget_handler.handle_set_budget(message)
+    budget_handler.handleSetBudget(message)
 
 
 @bot.message_handler(commands=['orcamentos'])
-def budgets_cmd(message):
+def budgetsCmd(message):
     """Handle /orcamentos command."""
-    budget_handler.handle_list_budgets(message)
+    budget_handler.handleListBudgets(message)
 
 
 @bot.message_handler(commands=['comparativo'])
-def insights_cmd(message):
+def insightsCmd(message):
     """Handle /comparativo command."""
-    insight_handler.handle_insights(message)
+    insight_handler.handleInsights(message)
 
 
 @bot.message_handler(commands=['adicionar_recorrente'])
-def add_recurring_cmd(message):
+def addRecurringCmd(message):
     """Handle /adicionar_recorrente command."""
-    recurring_handler.handle_add_recurring(message)
+    recurring_handler.handleAddRecurring(message)
 
 
 @bot.message_handler(commands=['recorrentes'])
-def recurring_cmd(message):
+def recurringCmd(message):
     """Handle /recorrentes command."""
-    recurring_handler.handle_list_recurring(message)
+    recurring_handler.handleListRecurring(message)
 
 
 @bot.message_handler(commands=['remover_recorrente'])
-def remove_recurring_cmd(message):
+def removeRecurringCmd(message):
     """Handle /remover_recorrente command."""
-    recurring_handler.handle_delete_recurring(message)
+    recurring_handler.handleDeleteRecurring(message)
 
 
 @bot.message_handler(commands=['adicionar_meta'])
-def add_goal_cmd(message):
+def addGoalCmd(message):
     """Handle /adicionar_meta command."""
-    goal_handler.handle_add_goal(message)
+    goal_handler.handleAddGoal(message)
 
 
 @bot.message_handler(commands=['metas'])
-def goals_cmd(message):
+def goalsCmd(message):
     """Handle /metas command."""
-    goal_handler.handle_list_goals(message)
+    goal_handler.handleListGoals(message)
 
 
 @bot.message_handler(commands=['contribuir_meta'])
-def contribute_goal_cmd(message):
+def contributeGoalCmd(message):
     """Handle /contribuir_meta command."""
-    goal_handler.handle_contribute_start(message)
+    goal_handler.handleContributeStart(message)
 
 
 @bot.message_handler(content_types=['photo'])
-def photo_message(message):
+def photoMessage(message):
     """Handle any incoming photo message as a receipt scan attempt."""
-    receipt_handler.handle_photo_message(message)
+    receipt_handler.handlePhotoMessage(message)
 
 
 @bot.message_handler(commands=['deletar'])
-def delete_expense_cmd(message):
+def deleteExpenseCmd(message):
     """Handle /Deletar command."""
-    expense_handler.handle_delete_command(message)
+    expense_handler.handleDeleteCommand(message)
 
 
 # Register command handlers for cross-flow abort detection
-from handlers.base_handler import BaseHandler
-BaseHandler.register_commands({
-    "inicio": send_welcome,
-    "start": send_welcome,
-    "ajuda": send_help,
-    "adicionar": expense_handler.handle_add_command,
-    "listar": report_handler.handle_get_all,
-    "buscar": expense_handler.handle_search_command,
-    "buscar_por_data": date_handler.handle_getbydate,
-    "editar": expense_handler.handle_edit_command,
-    "deletar": expense_handler.handle_delete_command,
-    "resumo_mensal": report_handler.handle_monthly_summary,
-    "relatorio": report_handler.handle_quick_report,
-    "comparativo": insight_handler.handle_insights,
-    "categorias": category_handler.handle_list_categories,
-    "definir_orcamento": budget_handler.handle_set_budget,
-    "orcamentos": budget_handler.handle_list_budgets,
-    "adicionar_recorrente": recurring_handler.handle_add_recurring,
-    "recorrentes": recurring_handler.handle_list_recurring,
-    "remover_recorrente": recurring_handler.handle_delete_recurring,
-    "adicionar_meta": goal_handler.handle_add_goal,
-    "metas": goal_handler.handle_list_goals,
-    "contribuir_meta": goal_handler.handle_contribute_start,
-    "foto": receipt_handler.handle_scan_command,
+from handlers.BaseHandler import BaseHandler
+BaseHandler.registerCommands({
+    "inicio": sendWelcome,
+    "start": sendWelcome,
+    "ajuda": sendHelp,
+    "adicionar": expense_handler.handleAddCommand,
+    "listar": report_handler.handleGetAll,
+    "buscar": expense_handler.handleSearchCommand,
+    "buscar_por_data": date_handler.handleGetByDate,
+    "editar": expense_handler.handleEditCommand,
+    "deletar": expense_handler.handleDeleteCommand,
+    "resumo_mensal": report_handler.handleMonthlySummary,
+    "relatorio": report_handler.handleQuickReport,
+    "comparativo": insight_handler.handleInsights,
+    "categorias": category_handler.handleListCategories,
+    "definir_orcamento": budget_handler.handleSetBudget,
+    "orcamentos": budget_handler.handleListBudgets,
+    "adicionar_recorrente": recurring_handler.handleAddRecurring,
+    "recorrentes": recurring_handler.handleListRecurring,
+    "remover_recorrente": recurring_handler.handleDeleteRecurring,
+    "adicionar_meta": goal_handler.handleAddGoal,
+    "metas": goal_handler.handleListGoals,
+    "contribuir_meta": goal_handler.handleContributeStart,
+    "foto": receipt_handler.handleScanCommand,
 })
 
 # ============================================================================
@@ -349,168 +349,168 @@ BaseHandler.register_commands({
 # ============================================================================
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('START-DAY;') or call.data.startswith('END-DAY;'))
-def handle_day_callback(call):
+def handleDayCallback(call):
     """Handle day selection from calendar."""
     try:
-        date_handler.handle_day_selection(call)
+        date_handler.handleDaySelection(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_day_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleDayCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('START-PREV-MONTH;') or call.data.startswith('END-PREV-MONTH;') or call.data.startswith('START-NEXT-MONTH;') or call.data.startswith('END-NEXT-MONTH;'))
-def handle_month_nav_callback(call):
+def handleMonthNavCallback(call):
     """Handle prev/next month navigation in calendar."""
     try:
-        date_handler.handle_month_navigation(call)
+        date_handler.handleMonthNavigation(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_month_nav_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleMonthNavCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RECEIPT'))
-def handle_receipt_callback(call):
+def handleReceiptCallback(call):
     """Handle receipt confirmation / edit / cancel callbacks."""
     try:
         if call.data == 'RECEIPT_CONFIRM':
-            receipt_handler.handle_confirm(call)
+            receipt_handler.handleConfirm(call)
         elif call.data.startswith('RECEIPT_EDIT_FIELD') or call.data == 'RECEIPT_EDIT_DONE':
-            receipt_handler.handle_edit_field(call)
+            receipt_handler.handleEditField(call)
         elif call.data == 'RECEIPT_EDIT':
-            receipt_handler.handle_edit(call)
+            receipt_handler.handleEdit(call)
         elif call.data == 'RECEIPT_CANCEL':
-            receipt_handler.handle_cancel_action(call)
+            receipt_handler.handleCancelAction(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_receipt_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleReceiptCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RCPAYMENT_'))
-def handle_receipt_payment_callback(call):
+def handleReceiptPaymentCallback(call):
     """Handle payment method selection in receipt flow."""
     try:
-        receipt_handler.handle_receipt_payment_callback(call)
+        receipt_handler.handleReceiptPaymentCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_receipt_payment_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleReceiptPaymentCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RCINST_'))
-def handle_receipt_installment_callback(call):
+def handleReceiptInstallmentCallback(call):
     """Handle installment selection in receipt flow."""
     try:
-        receipt_handler.handle_receipt_installment_callback(call)
+        receipt_handler.handleReceiptInstallmentCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_receipt_installment_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleReceiptInstallmentCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RCCAT_'))
-def handle_receipt_category_callback(call):
+def handleReceiptCategoryCallback(call):
     """Handle category selection in receipt flow."""
     try:
-        receipt_handler.handle_receipt_category_callback(call)
+        receipt_handler.handleReceiptCategoryCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_receipt_category_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleReceiptCategoryCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('PAYMENT'))
-def handle_payment_callback(call):
+def handlePaymentCallback(call):
     """Handle payment method selection."""
     try:
-        expense_handler.handle_payment_callback(call)
+        expense_handler.handlePaymentCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_payment_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handlePaymentCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('INST_'))
-def handle_installment_callback(call):
+def handleInstallmentCallback(call):
     """Handle installment selection in expense flow."""
     try:
-        expense_handler.handle_installment_callback(call)
+        expense_handler.handleInstallmentCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_installment_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleInstallmentCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('CATEGORY'))
-def handle_category_callback(call):
+def handleCategoryCallback(call):
     """Handle category selection."""
     try:
-        expense_handler.handle_category_callback(call)
+        expense_handler.handleCategoryCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_category_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleCategoryCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('EDIT_'))
-def handle_edit_field_callback(call):
+def handleEditFieldCallback(call):
     """Handle edit field selection."""
     try:
-        expense_handler.handle_edit_field_callback(call)
+        expense_handler.handleEditFieldCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_edit_field_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleEditFieldCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data == 'CATEGORY_CREATE')
-def handle_category_create_callback(call):
+def handleCategoryCreateCallback(call):
     """Handle create category from /categories."""
     try:
-        category_handler.handle_create_category_start(call)
+        category_handler.handleCreateCategoryStart(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_category_create_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleCategoryCreateCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('BUDGET_CAT_'))
-def handle_budget_category_callback(call):
+def handleBudgetCategoryCallback(call):
     """Handle budget category selection."""
     try:
-        budget_handler.handle_budget_category_callback(call)
+        budget_handler.handleBudgetCategoryCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_budget_category_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleBudgetCategoryCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RPAYMENT_'))
-def handle_recurring_payment_callback(call):
+def handleRecurringPaymentCallback(call):
     """Handle recurring expense payment method."""
     try:
-        recurring_handler.handle_payment_callback(call)
+        recurring_handler.handlePaymentCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_recurring_payment_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleRecurringPaymentCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RCAT_'))
-def handle_recurring_category_callback(call):
+def handleRecurringCategoryCallback(call):
     """Handle recurring expense category selection."""
     try:
-        recurring_handler.handle_category_callback(call)
+        recurring_handler.handleCategoryCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_recurring_category_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleRecurringCategoryCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('RDEL_'))
-def handle_recurring_delete_callback(call):
+def handleRecurringDeleteCallback(call):
     """Handle recurring expense deletion."""
     try:
-        recurring_handler.handle_delete_callback(call)
+        recurring_handler.handleDeleteCallback(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_recurring_delete_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleRecurringDeleteCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('GOAL_CONT_'))
-def handle_goal_contribute_callback(call):
+def handleGoalContributeCallback(call):
     """Handle goal contribution selection."""
     try:
-        goal_handler.handle_contribute_select(call)
+        goal_handler.handleContributeSelect(call)
     except Exception:
-        logging.getLogger("financialbot").error("handle_goal_contribute_callback crashed", exc_info=True)
+        logging.getLogger("financialbot").error("handleGoalContributeCallback crashed", exc_info=True)
 
 
-def generate_recurring_expenses():
+def generateRecurringExpenses():
     """Auto-generate expenses from recurring subscriptions."""
     logger = logging.getLogger("financialbot")
     try:
-        due = expense_service.get_due_recurring_expenses()
+        due = expense_service.getDueRecurringExpenses()
         now = datetime.datetime.now()
         today = now.strftime("%d-%m-%Y")
         for r in due:
             day = r["day_of_month"]
             day = min(day, 28)
             expense_date = f"{day:02d}-{now.month:02d}-{now.year}"
-            expense_service.create_expense(
+            expense_service.createExpense(
                 user_id=r["user_id"],
                 name=r["name"],
                 amount=r["amount"],
@@ -519,7 +519,7 @@ def generate_recurring_expenses():
                 category_id=r["category_id"],
                 payment_method=r["payment_method"],
             )
-            expense_service.mark_recurring_generated(r["id"], today)
+            expense_service.markRecurringGenerated(r["id"], today)
             logger.info("Auto-generated recurring expense: %s for user %d", r["name"], r["user_id"])
         if due:
             logger.info("Generated %d recurring expenses", len(due))
@@ -529,18 +529,18 @@ def generate_recurring_expenses():
 
 if __name__ == "__main__":
     # Pre-download OCR models at startup (non-blocking — runs in background)
-    def _warm_ocr():
+    def _warmOcr():
         try:
-            ocr_service._get_ocr()
+            ocr_service._getOcr()
             logging.getLogger("financialbot").info("OCR warm-up complete")
         except Exception as exc:
             logging.getLogger("financialbot").warning("OCR warm-up failed: %s", exc)
-    threading.Thread(target=_warm_ocr, daemon=True).start()
+    threading.Thread(target=_warmOcr, daemon=True).start()
 
-    llm_service.warm_up()
+    llm_service.warmUp()
 
     # Generate due recurring expenses
-    generate_recurring_expenses()
+    generateRecurringExpenses()
 
     # Logging test
     print("[PRINT] Bot starting up — stdout works", flush=True)

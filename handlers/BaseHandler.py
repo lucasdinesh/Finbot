@@ -1,7 +1,7 @@
 """Base handler with shared functionality."""
 import telebot
-from state.conversation_manager import ConversationManager
-from messages import ADD_CANCELLED
+from state.ConversationManager import ConversationManager
+from Messages import ADD_CANCELLED
 import time
 from typing import Callable
 
@@ -12,11 +12,11 @@ class BaseHandler:
     _command_map: dict[str, Callable] = {}
 
     @classmethod
-    def register_command(cls, name: str, handler: Callable) -> None:
+    def registerCommand(cls, name: str, handler: Callable) -> None:
         cls._command_map[name.lower()] = handler
 
     @classmethod
-    def register_commands(cls, commands: dict[str, Callable]) -> None:
+    def registerCommands(cls, commands: dict[str, Callable]) -> None:
         cls._command_map.update({k.lower(): v for k, v in commands.items()})
 
     def __init__(self, bot: telebot.TeleBot, state_manager: ConversationManager):
@@ -30,7 +30,7 @@ class BaseHandler:
         self.bot = bot
         self.state = state_manager
 
-    def _send_message_with_retry(self, chat_id: int, message: str, parse_mode: str = "Markdown", max_retries: int = 3) -> bool:
+    def _sendMessageWithRetry(self, chat_id: int, message: str, parse_mode: str = "Markdown", max_retries: int = 3) -> bool:
         """
         Send message with retry logic for network failures.
         
@@ -60,53 +60,53 @@ class BaseHandler:
                 return False
         return False
 
-    def send_error(self, chat_id: int, message: str) -> None:
+    def sendError(self, chat_id: int, message: str) -> None:
         """Send error message to user."""
-        self._send_message_with_retry(chat_id, message)
+        self._sendMessageWithRetry(chat_id, message)
 
-    def send_success(self, chat_id: int, message: str) -> None:
+    def sendSuccess(self, chat_id: int, message: str) -> None:
         """Send success message to user."""
-        self._send_message_with_retry(chat_id, message)
+        self._sendMessageWithRetry(chat_id, message)
 
-    def send_info(self, chat_id: int, message: str) -> None:
+    def sendInfo(self, chat_id: int, message: str) -> None:
         """Send informational message to user."""
-        self._send_message_with_retry(chat_id, message)
+        self._sendMessageWithRetry(chat_id, message)
 
-    def send_warning(self, chat_id: int, message: str) -> None:
+    def sendWarning(self, chat_id: int, message: str) -> None:
         """Send warning message to user."""
-        self._send_message_with_retry(chat_id, message)
+        self._sendMessageWithRetry(chat_id, message)
 
-    def register_next_handler(self, message, handler, *args) -> None:
+    def registerNextHandler(self, message, handler, *args) -> None:
         """Register next step handler with automatic command detection."""
         def guarded(msg):
-            text = self._get_text(msg)
+            text = self._getText(msg)
             if text.startswith('/'):
                 cmd = text[1:].split()[0].lower()
                 if cmd in self._command_map:
                     user_id = msg.from_user.id
-                    self.state.clear_user_state(user_id)
+                    self.state.clearUserState(user_id)
                     self._command_map[cmd](msg)
                     return
             handler(msg, *args)
         self.bot.register_next_step_handler(message, guarded)
 
-    def is_cancel_command(self, text: str) -> bool:
+    def isCancelCommand(self, text: str) -> bool:
         """Check if user wants to cancel."""
         return bool(text) and text.lower().strip() == 'cancelar'
 
-    def is_accept_command(self, text: str) -> bool:
+    def isAcceptCommand(self, text: str) -> bool:
         """Check if user wants to keep the current value."""
         return bool(text) and text.strip().lower() in ("ok", "okay", "sim", "s", "keep")
 
-    def _get_text(self, message) -> str:
+    def _getText(self, message) -> str:
         return (getattr(message, 'text', None) or "").strip()
 
-    def handle_cancel(self, chat_id: int) -> bool:
+    def handleCancel(self, chat_id: int) -> bool:
         """
         Handle cancel request.
         
         Returns:
             True if cancelled, False otherwise
         """
-        self.send_error(chat_id, ADD_CANCELLED)
+        self.sendError(chat_id, ADD_CANCELLED)
         return True

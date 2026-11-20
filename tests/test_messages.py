@@ -1,4 +1,4 @@
-import messages as m
+import Messages as m
 
 
 class TestWelcomeMessages:

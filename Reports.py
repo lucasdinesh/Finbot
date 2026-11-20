@@ -6,8 +6,8 @@ Provides monthly summaries, quick reports, and expense analysis.
 from dataclasses import dataclass
 from typing import List, Dict
 from datetime import datetime
-from database import Expenses, IExpenseRepository
-from messages import MONTH_NAMES
+from Database import Expenses, IExpenseRepository
+from Messages import MONTH_NAMES
 
 
 @dataclass
@@ -56,7 +56,7 @@ class ReportGenerator:
         """
         self.repository = repository
 
-    def _calculate_installment_info(self, expense: Expenses, target_year: int, target_month: int) -> tuple:
+    def _calculateInstallmentInfo(self, expense: Expenses, target_year: int, target_month: int) -> tuple:
         """
         Calculate which installment we're on for a given target month.
 
@@ -89,7 +89,7 @@ class ReportGenerator:
 
         return monthly_amount, current_installment, expense.installment
 
-    def get_monthly_summary(self, user_id: int, year: int, month: int) -> MonthlySummary:
+    def getMonthlySummary(self, user_id: int, year: int, month: int) -> MonthlySummary:
         """
         Generate a comprehensive monthly summary for a user.
 
@@ -101,15 +101,15 @@ class ReportGenerator:
         Returns:
             MonthlySummary object with detailed expense information
         """
-        expenses = self.repository.get_by_user_and_month(user_id, year, month)
-        total_amount = self.repository.get_total_by_month(user_id, year, month)
+        expenses = self.repository.getByUserAndMonth(user_id, year, month)
+        total_amount = self.repository.getTotalByMonth(user_id, year, month)
 
         # Calculate installment details for each expense
         expenses_with_installments = []
         pro_rata_total = 0.0
         
         for expense in expenses:
-            monthly_amount, current_installment, total_installments = self._calculate_installment_info(
+            monthly_amount, current_installment, total_installments = self._calculateInstallmentInfo(
                 expense, year, month
             )
             expenses_with_installments.append(
@@ -130,7 +130,7 @@ class ReportGenerator:
         )[:5]
 
         # Aggregate by category
-        categories = dict(self.repository.get_all_categories(user_id))
+        categories = dict(self.repository.getAllCategories(user_id))
         categories[None] = "Sem categoria"
         cat_totals: dict = {}
         for detail in expenses_with_installments:
@@ -153,7 +153,7 @@ class ReportGenerator:
             categories_by_total=categories_by_total,
         )
 
-    def get_quick_report(self, user_id: int) -> QuickReport:
+    def getQuickReport(self, user_id: int) -> QuickReport:
         """
         Generate a quick report comparing current and previous month.
 
@@ -176,13 +176,13 @@ class ReportGenerator:
             prev_year = current_year
 
         # Current month data
-        current_total = self.repository.get_total_by_month(user_id, current_year, current_month)
-        current_expenses = self.repository.get_by_user_and_month(user_id, current_year, current_month)
+        current_total = self.repository.getTotalByMonth(user_id, current_year, current_month)
+        current_expenses = self.repository.getByUserAndMonth(user_id, current_year, current_month)
         current_count = len(current_expenses)
 
         # Previous month data
-        prev_total = self.repository.get_total_by_month(user_id, prev_year, prev_month)
-        prev_expenses = self.repository.get_by_user_and_month(user_id, prev_year, prev_month)
+        prev_total = self.repository.getTotalByMonth(user_id, prev_year, prev_month)
+        prev_expenses = self.repository.getByUserAndMonth(user_id, prev_year, prev_month)
         prev_count = len(prev_expenses)
 
         # Calculate month-over-month change percentage
@@ -192,7 +192,7 @@ class ReportGenerator:
             month_over_month_change = ((current_total - prev_total) / prev_total) * 100
 
         # Get top 3 categories (by total amount) from current month
-        cats = dict(self.repository.get_all_categories(user_id))
+        cats = dict(self.repository.getAllCategories(user_id))
         category_totals: Dict[str, float] = {}
         for expense in current_expenses:
             cat_name = cats.get(expense.category_id, "Sem categoria")
@@ -217,7 +217,7 @@ class ReportGenerator:
             top_3_categories=top_3_categories,
         )
 
-    def format_monthly_summary(self, summary: MonthlySummary) -> str:
+    def formatMonthlySummary(self, summary: MonthlySummary) -> str:
         """
         Format monthly summary as readable text.
 
@@ -227,7 +227,7 @@ class ReportGenerator:
         Returns:
             Formatted string representation
         """
-        from messages import MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT, MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES
+        from Messages import MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT, MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES
 
         text = MONTHLY_SUMMARY_HEADER.format(month_name=MONTH_NAMES[summary.month - 1], year=summary.year)
         text += MONTHLY_SUMMARY_TOTAL.format(total=summary.total_amount)
@@ -247,7 +247,7 @@ class ReportGenerator:
 
         return text
 
-    def format_quick_report(self, report: QuickReport) -> str:
+    def formatQuickReport(self, report: QuickReport) -> str:
         """
         Format quick report as readable text.
 
@@ -257,7 +257,7 @@ class ReportGenerator:
         Returns:
             Formatted string representation
         """
-        from messages import (QUICK_REPORT_HEADER, QUICK_REPORT_CURRENT_MONTH, QUICK_REPORT_CURRENT_TOTAL,
+        from Messages import (QUICK_REPORT_HEADER, QUICK_REPORT_CURRENT_MONTH, QUICK_REPORT_CURRENT_TOTAL,
                             QUICK_REPORT_CURRENT_COUNT, QUICK_REPORT_LAST_MONTH, QUICK_REPORT_LAST_TOTAL,
                             QUICK_REPORT_LAST_COUNT, QUICK_REPORT_TREND_UP, QUICK_REPORT_TREND_DOWN,
                             QUICK_REPORT_TREND_EQUAL, QUICK_REPORT_TREND_LABEL, QUICK_REPORT_INSTALLMENTS,
@@ -297,7 +297,7 @@ class ReportGenerator:
 
         return text
 
-    def format_expense_list(self, expenses: List[Expenses]) -> str:
+    def formatExpenseList(self, expenses: List[Expenses]) -> str:
         """
         Format a list of expenses as readable text.
 

@@ -1,0 +1,110 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam activityBorderColor #333333
+skinparam activityBackgroundColor #FAFAFA
+skinparam arrowColor #333333
+skinparam stateBorderColor #333333
+skinparam stateBackgroundColor #EEEEEE
+
+title Fluxo do Comando /foto
+
+start
+
+:Usuário envia /foto;
+
+if (Mensagem contém foto?) then (sim)
+  :Baixar imagem do Telegram;
+  :Decodificar imagem com OpenCV;
+  :Redimensionar se largura > 960px;
+  :Calcular métricas (brilho, contraste, nitidez);
+  :Gerar variantes de pré-processamento;
+
+  fork
+    :Variante 1: Escala de cinza;
+    :Executar EasyOCR;
+    :Calcular score médio;
+  fork again
+    :Variante 2: Threshold adaptativo (C=25);
+    :Executar EasyOCR;
+    :Calcular score médio;
+  end fork
+
+  :Selecionar variante com maior score;
+  :Salvar métricas em JSON;
+
+  if (Texto detectado?) then (sim)
+    :Concatenar texto extraído;
+    :Calcular confiança média;
+    :Enviar texto para LLM;
+
+    if (LLM retorna dados válidos?) then (sim)
+      :Extrair valor, data e estabelecimento;
+      :Corrigir ano da data;
+    else (nao)
+      :Retornar dados parcialmente vazios;
+    endif
+
+    if (Valor identificado?) then (sim)
+      :Armazenar dados no estado da conversa;
+      :Exibir confirmação com botões;
+    else (nao)
+      :Solicitar digitacao manual do valor;
+      :Aguardar entrada do usuário;
+      :Armazenar dados no estado da conversa;
+      :Exibir confirmação com botões;
+    endif
+
+  else (nao)
+    :Exibir mensagem de erro (nenhum texto detectado);
+    stop
+  endif
+
+else (nao)
+  :Enviar mensagem solicitando a foto;
+  stop
+endif
+
+:Usuario ve dados extraidos e botoes (Confirmar / Editar / Cancelar);
+
+if (Usuario clica em Confirmar) then (sim)
+  :Solicitar forma de pagamento;
+
+  if (Pagamento = Credito?) then (sim)
+    :Solicitar numero de parcelas;
+    :Aguardar parcelas;
+  else (nao)
+    :Definir parcelas = 1;
+  endif
+
+  :Solicitar categoria;
+  if (Categoria personalizada?) then (sim)
+    :Criar nova categoria;
+  endif
+
+  :Validar dados da despesa;
+  :Persistir no banco de dados;
+  :Verificar alerta de orcamento;
+  :Limpar estado da conversa;
+  :Exibir mensagem de sucesso;
+  :Exibir alerta de orcamento (se houver);
+  stop
+
+else
+  if (Usuario clica em Editar) then (sim)
+    :Exibir selecao de campos (Valor / Estabelecimento / Data / Parcelas);
+    :Usuario seleciona campo;
+    :Solicitar novo valor;
+    :Aguardar entrada do usuario;
+    :Validar entrada;
+    :Atualizar estado;
+    :(loop de edicao ate usuario confirmar);
+    stop
+
+  else
+    :Limpar estado da conversa;
+    :Exibir "Operacao cancelada";
+    stop
+  endif
+endif
+
+@enduml

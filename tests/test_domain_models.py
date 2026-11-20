@@ -1,7 +1,7 @@
-from domain.models import (
+from domain.Models import (
     Category, Budget, SavingsGoal, RecurringExpense, ExpenseDetailWithInstallment
 )
-from database import Expenses
+from Database import Expenses
 
 
 class TestCategory:
@@ -128,7 +128,7 @@ class TestExpensesDataclass:
         assert exp.local_id is None
 
     def test_database_import(self):
-        from database import Expenses
+        from Database import Expenses
         assert Expenses is not None
 
 

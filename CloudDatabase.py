@@ -1,13 +1,13 @@
 # Example Cloud Database Implementation (Firebase)
 # This file is a template showing how to create a cloud-based repository implementation
 
-from database import IExpenseRepository, Expenses
+from Database import IExpenseRepository, Expenses
 from typing import List, Optional
 # from firebase_admin import db  # Uncomment when implementing
 # import firebase_admin  # Uncomment when implementing
 
 
-def _run_migration(conn, sql: str):
+def _runMigration(conn, sql: str):
     """Run a migration SQL in its own transaction, ignoring errors."""
     import psycopg2
     try:
@@ -40,12 +40,12 @@ class PostgresRepository(IExpenseRepository):
             raise ValueError("DATABASE_URL not set. Provide connection string or set environment variable.")
 
         self.conn = psycopg2.connect(self.connection_string)
-        self._create_table()
+        self._createTable()
 
-    def _create_table(self) -> None:
+    def _createTable(self) -> None:
         """Create tables if they don't exist."""
         # Clear any aborted transaction from a prior failed connection
-        self._reset_conn()
+        self._resetConn()
 
         with self.conn.cursor() as cur:
             cur.execute("""
@@ -106,7 +106,7 @@ class PostgresRepository(IExpenseRepository):
                     active BOOLEAN NOT NULL DEFAULT TRUE
                 )
             """)
-            from config import DEFAULT_CATEGORIES
+            from Config import DEFAULT_CATEGORIES
             cur.execute("SELECT COUNT(*) FROM categories WHERE user_id IS NULL")
             if cur.fetchone()[0] == 0:
                 for name in DEFAULT_CATEGORIES:
@@ -117,30 +117,30 @@ class PostgresRepository(IExpenseRepository):
             self.conn.commit()
 
         # Migrations — each in its own transaction to avoid aborted-transaction cascade
-        _run_migration(self.conn, f"""
+        _runMigration(self.conn, f"""
             ALTER TABLE expenses ALTER COLUMN user_id TYPE BIGINT
         """)
-        _run_migration(self.conn, f"""
+        _runMigration(self.conn, f"""
             ALTER TABLE categories ALTER COLUMN user_id TYPE BIGINT
         """)
-        _run_migration(self.conn, f"""
+        _runMigration(self.conn, f"""
             ALTER TABLE budgets ALTER COLUMN user_id TYPE BIGINT
         """)
-        _run_migration(self.conn, f"""
+        _runMigration(self.conn, f"""
             ALTER TABLE savings_goals ALTER COLUMN user_id TYPE BIGINT
         """)
-        _run_migration(self.conn, f"""
+        _runMigration(self.conn, f"""
             ALTER TABLE recurring_expenses ALTER COLUMN user_id TYPE BIGINT
         """)
-        _run_migration(self.conn, """
+        _runMigration(self.conn, """
             ALTER TABLE expenses ADD COLUMN IF NOT EXISTS local_id INTEGER
         """)
         # Add UNIQUE constraint; IF NOT NOT EXISTS not supported for constraints pre-PG13
-        _run_migration(self.conn, """
+        _runMigration(self.conn, """
             ALTER TABLE expenses ADD CONSTRAINT expenses_user_id_local_id UNIQUE (user_id, local_id)
         """)
         # Backfill local_id for existing rows that have NULL or 0
-        _run_migration(self.conn, """
+        _runMigration(self.conn, """
             UPDATE expenses e
             SET local_id = base.start_at + base.rn
             FROM (
@@ -158,14 +158,14 @@ class PostgresRepository(IExpenseRepository):
             WHERE e.id = base.id AND (e.local_id IS NULL OR e.local_id = 0)
         """)
 
-    def _reset_conn(self):
+    def _resetConn(self):
         """Rollback any aborted transaction so the connection is usable again."""
         try:
             self.conn.rollback()
         except Exception:
             pass
 
-    def _row_to_expense(self, row):
+    def _rowToExpense(self, row):
         date_val = row[6]
         if hasattr(date_val, 'strftime'):
             date_val = date_val.strftime('%d-%m-%Y')
@@ -177,51 +177,51 @@ class PostgresRepository(IExpenseRepository):
 
     def get(self, id: int) -> Expenses:
         """Get a single expense by ID."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE id = %s", (id,))
             row = cur.fetchone()
             if row is None:
                 raise ValueError(f"Expense with id {id} does not exist")
-            return self._row_to_expense(row)
+            return self._rowToExpense(row)
 
-    def get_all(self) -> List[Expenses]:
+    def getAll(self) -> List[Expenses]:
         """Get all expenses."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(f"SELECT {self.EXPENSE_COLS} FROM expenses ORDER BY date DESC")
-            return [self._row_to_expense(row) for row in cur.fetchall()]
+            return [self._rowToExpense(row) for row in cur.fetchall()]
 
-    def get_by_user(self, user_id: int) -> List[Expenses]:
+    def getByUser(self, user_id: int) -> List[Expenses]:
         """Get all expenses for a specific user."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id = %s ORDER BY date DESC",
                 (user_id,))
-            return [self._row_to_expense(row) for row in cur.fetchall()]
+            return [self._rowToExpense(row) for row in cur.fetchall()]
 
-    def get_by_date_interval(self, start_date: str, end_date: str) -> List[Expenses]:
+    def getByDateInterval(self, start_date: str, end_date: str) -> List[Expenses]:
         """Get expenses within a date interval."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE date >= TO_DATE(%s, 'DD-MM-YYYY') AND date <= TO_DATE(%s, 'DD-MM-YYYY') ORDER BY date DESC",
                 (start_date, end_date))
-            return [self._row_to_expense(row) for row in cur.fetchall()]
+            return [self._rowToExpense(row) for row in cur.fetchall()]
 
-    def get_by_user_and_month(self, user_id: int, year: int, month: int) -> List[Expenses]:
+    def getByUserAndMonth(self, user_id: int, year: int, month: int) -> List[Expenses]:
         """Get all expenses for a specific user in a given month."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id = %s AND TO_CHAR(date, 'YYYY-MM') = %s ORDER BY date DESC",
                 (user_id, f"{year}-{month:02}"))
-            return [self._row_to_expense(row) for row in cur.fetchall()]
+            return [self._rowToExpense(row) for row in cur.fetchall()]
 
-    def get_total_by_month(self, user_id: int, year: int, month: int) -> float:
+    def getTotalByMonth(self, user_id: int, year: int, month: int) -> float:
         """Get total expense amount for a user in a given month."""
-        self._reset_conn()
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT SUM(amount) FROM expenses WHERE user_id = %s AND TO_CHAR(date, 'YYYY-MM') = %s",
@@ -246,7 +246,7 @@ class PostgresRepository(IExpenseRepository):
 
         user_id = kwargs['user_id']
 
-        self._reset_conn()
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("SELECT COALESCE(MAX(local_id), 0) + 1 FROM expenses WHERE user_id = %s", (user_id,))
@@ -281,7 +281,7 @@ class PostgresRepository(IExpenseRepository):
         set_clause = ", ".join([f"{key} = %s" for key in update_fields.keys()])
         values = list(update_fields.values()) + [id]
 
-        self._reset_conn()
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(f"UPDATE expenses SET {set_clause} WHERE id = %s", values)
@@ -292,7 +292,7 @@ class PostgresRepository(IExpenseRepository):
 
     def delete(self, id: int) -> None:
         """Delete an expense."""
-        self._reset_conn()
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("DELETE FROM expenses WHERE id = %s", (id,))
@@ -301,17 +301,17 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def search_by_name(self, user_id: int, query: str) -> list[Expenses]:
-        self._reset_conn()
+    def searchByName(self, user_id: int, query: str) -> list[Expenses]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id = %s AND name ILIKE %s ORDER BY date DESC",
                 (user_id, f"%{query}%"),
             )
-            return [self._row_to_expense(row) for row in cur.fetchall()]
+            return [self._rowToExpense(row) for row in cur.fetchall()]
 
-    def get_by_user_and_local_id(self, user_id: int, local_id: int) -> Expenses:
-        self._reset_conn()
+    def getByUserAndLocalId(self, user_id: int, local_id: int) -> Expenses:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id = %s AND local_id = %s",
@@ -320,10 +320,10 @@ class PostgresRepository(IExpenseRepository):
             row = cur.fetchone()
             if row is None:
                 raise ValueError(f"Expense with user_id={user_id} and local_id={local_id} does not exist")
-            return self._row_to_expense(row)
+            return self._rowToExpense(row)
 
-    def get_all_categories(self, user_id: int | None = None) -> list[tuple]:
-        self._reset_conn()
+    def getAllCategories(self, user_id: int | None = None) -> list[tuple]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             if user_id is not None:
                 cur.execute(
@@ -334,8 +334,8 @@ class PostgresRepository(IExpenseRepository):
                 cur.execute("SELECT id, name FROM categories WHERE user_id IS NULL ORDER BY name")
             return cur.fetchall()
 
-    def create_category(self, name: str, user_id: int | None = None) -> int:
-        self._reset_conn()
+    def createCategory(self, name: str, user_id: int | None = None) -> int:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(
@@ -361,8 +361,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def get_category_total_for_month(self, user_id: int, category_id: int, month: int, year: int) -> float:
-        self._reset_conn()
+    def getCategoryTotalForMonth(self, user_id: int, category_id: int, month: int, year: int) -> float:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT SUM(amount) FROM expenses WHERE user_id = %s AND category_id = %s AND TO_CHAR(date, 'YYYY-MM') = %s",
@@ -371,8 +371,8 @@ class PostgresRepository(IExpenseRepository):
             result = cur.fetchone()
             return float(result[0]) if result[0] is not None else 0.0
 
-    def set_budget(self, user_id: int, category_id: int, month: int, year: int, amount: float) -> None:
-        self._reset_conn()
+    def setBudget(self, user_id: int, category_id: int, month: int, year: int, amount: float) -> None:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(
@@ -386,8 +386,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def get_budgets_for_month(self, user_id: int, month: int, year: int) -> list[dict]:
-        self._reset_conn()
+    def getBudgetsForMonth(self, user_id: int, month: int, year: int) -> list[dict]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 """SELECT b.id, b.category_id, c.name, b.amount
@@ -402,8 +402,8 @@ class PostgresRepository(IExpenseRepository):
                 for r in cur.fetchall()
             ]
 
-    def add_savings_goal(self, user_id: int, name: str, target_amount: float, deadline: str | None) -> int:
-        self._reset_conn()
+    def addSavingsGoal(self, user_id: int, name: str, target_amount: float, deadline: str | None) -> int:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(
@@ -416,8 +416,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def get_savings_goals(self, user_id: int) -> list[dict]:
-        self._reset_conn()
+    def getSavingsGoals(self, user_id: int) -> list[dict]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT id, name, target_amount, current_amount, deadline, created_at FROM savings_goals WHERE user_id = %s ORDER BY created_at DESC",
@@ -428,8 +428,8 @@ class PostgresRepository(IExpenseRepository):
                 for r in cur.fetchall()
             ]
 
-    def contribute_to_goal(self, goal_id: int, amount: float) -> None:
-        self._reset_conn()
+    def contributeToGoal(self, goal_id: int, amount: float) -> None:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("UPDATE savings_goals SET current_amount = current_amount + %s WHERE id = %s", (amount, goal_id))
@@ -438,8 +438,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def delete_savings_goal(self, goal_id: int) -> None:
-        self._reset_conn()
+    def deleteSavingsGoal(self, goal_id: int) -> None:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("DELETE FROM savings_goals WHERE id = %s", (goal_id,))
@@ -448,8 +448,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def add_recurring_expense(self, user_id: int, name: str, amount: float, category_id: int | None, payment_method: str | None, day_of_month: int) -> int:
-        self._reset_conn()
+    def addRecurringExpense(self, user_id: int, name: str, amount: float, category_id: int | None, payment_method: str | None, day_of_month: int) -> int:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute(
@@ -462,8 +462,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def get_recurring_expenses(self, user_id: int) -> list[dict]:
-        self._reset_conn()
+    def getRecurringExpenses(self, user_id: int) -> list[dict]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT id, name, amount, category_id, payment_method, day_of_month, last_generated, active FROM recurring_expenses WHERE user_id = %s ORDER BY name",
@@ -474,8 +474,8 @@ class PostgresRepository(IExpenseRepository):
                 for r in cur.fetchall()
             ]
 
-    def get_due_recurring_expenses(self) -> list[dict]:
-        self._reset_conn()
+    def getDueRecurringExpenses(self) -> list[dict]:
+        self._resetConn()
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT id, user_id, name, amount, category_id, payment_method, day_of_month, last_generated FROM recurring_expenses WHERE active = TRUE",
@@ -499,8 +499,8 @@ class PostgresRepository(IExpenseRepository):
                     })
             return results
 
-    def mark_recurring_generated(self, recurring_id: int, date: str) -> None:
-        self._reset_conn()
+    def markRecurringGenerated(self, recurring_id: int, date: str) -> None:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("UPDATE recurring_expenses SET last_generated = %s WHERE id = %s", (date, recurring_id))
@@ -509,8 +509,8 @@ class PostgresRepository(IExpenseRepository):
             self.conn.rollback()
             raise
 
-    def delete_recurring_expense(self, recurring_id: int) -> None:
-        self._reset_conn()
+    def deleteRecurringExpense(self, recurring_id: int) -> None:
+        self._resetConn()
         try:
             with self.conn.cursor() as cur:
                 cur.execute("DELETE FROM recurring_expenses WHERE id = %s", (recurring_id,))
@@ -521,7 +521,7 @@ class PostgresRepository(IExpenseRepository):
 
 
 # Option 4: Neon PostgreSQL
-# from cloud_database import PostgresRepository
+# from CloudDatabase import PostgresRepository
 # ExpenseRepositorySingleton._instance = PostgresRepository("postgresql://user:password@host/database")
 # Or use environment variable: ExpenseRepositorySingleton._instance = PostgresRepository()
 

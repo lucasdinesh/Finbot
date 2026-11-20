@@ -1,4 +1,4 @@
-import config
+import Config as config
 
 
 class TestConfigConstants:

@@ -3,8 +3,8 @@ from unittest.mock import MagicMock, create_autospec
 from typing import Optional, Any
 import pytest
 
-from database import IExpenseRepository, Expenses
-from domain.models import Category, Budget, SavingsGoal, RecurringExpense
+from Database import IExpenseRepository, Expenses
+from domain.Models import Category, Budget, SavingsGoal, RecurringExpense
 
 
 @pytest.fixture

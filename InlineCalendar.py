@@ -1,20 +1,20 @@
 import datetime
 import calendar
 import json
-from messages import CALENDAR_MONTH_NAMES, CALENDAR_WEEKDAY_NAMES
+from Messages import CALENDAR_MONTH_NAMES, CALENDAR_WEEKDAY_NAMES
 
 
-def create_callback_data(action, year, month, day):
+def createCallbackData(action, year, month, day):
     """ Create the callback data associated to each button"""
     return ";".join([action, str(year), str(month), str(day)])
 
 
-def separate_callback_data(data):
+def separateCallbackData(data):
     """ Separate the callback data"""
     return data.split(";")
 
 
-def create_calendar(year=None, month=None, prefix="", language="en"):
+def createCalendar(year=None, month=None, prefix="", language="en"):
     """
     Create an inline markup with the provided year and month.
     Adds a prefix to callback data for distinction.
@@ -32,7 +32,7 @@ def create_calendar(year=None, month=None, prefix="", language="en"):
     month_names = CALENDAR_MONTH_NAMES.get(language, CALENDAR_MONTH_NAMES["en"])
     weekday_names = CALENDAR_WEEKDAY_NAMES.get(language, CALENDAR_WEEKDAY_NAMES["en"])
     
-    data_ignore = create_callback_data(f"{prefix}IGNORE", year, month, 0)
+    data_ignore = createCallbackData(f"{prefix}IGNORE", year, month, 0)
     markup = {"inline_keyboard": []}
     # First row - Month and Year
     row = [{"text": month_names[month - 1] + " " + str(year), "callback_data": data_ignore}]
@@ -51,14 +51,14 @@ def create_calendar(year=None, month=None, prefix="", language="en"):
                 row.append({"text": " ", "callback_data": data_ignore})
             else:
                 row.append(
-                    {"text": "{}".format(day), "callback_data": create_callback_data(f"{prefix}DAY", year, month, day)}
+                    {"text": "{}".format(day), "callback_data": createCallbackData(f"{prefix}DAY", year, month, day)}
                 )
         markup["inline_keyboard"].append(row)
     # Last row - Buttons
     row = [
-        {"text": "<", "callback_data": create_callback_data(f"{prefix}PREV-MONTH", year, month, 0)},
+        {"text": "<", "callback_data": createCallbackData(f"{prefix}PREV-MONTH", year, month, 0)},
         {"text": " ", "callback_data": data_ignore},
-        {"text": ">", "callback_data": create_callback_data(f"{prefix}NEXT-MONTH", year, month, 0)},
+        {"text": ">", "callback_data": createCallbackData(f"{prefix}NEXT-MONTH", year, month, 0)},
     ]
     markup["inline_keyboard"].append(row)
 

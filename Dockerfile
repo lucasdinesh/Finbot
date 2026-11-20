@@ -15,11 +15,7 @@ WORKDIR /app
 # Force unbuffered stdout/stderr so Docker captures logs immediately
 ENV PYTHONUNBUFFERED=1
 
-# PaddlePaddle 2.x requires protobuf <4; this env var makes it
-# compatible with newer protobuf versions if pin is overridden.
-ENV PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python
-
-# Install system libraries required by PaddlePaddle / PaddleOCR / OpenCV at runtime
+# Install system libraries required by OpenCV / EasyOCR at runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \

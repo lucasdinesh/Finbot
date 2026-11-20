@@ -9,8 +9,8 @@ import pytest
 mock_psycopg2 = MagicMock()
 sys.modules['psycopg2'] = mock_psycopg2
 
-from cloud_database import PostgresRepository
-from database import Expenses
+from CloudDatabase import PostgresRepository
+from Database import Expenses
 
 
 @pytest.fixture
@@ -23,11 +23,11 @@ def postgres_repo():
 
 
 class TestRowToExpense:
-    """Test _row_to_expense date conversion."""
+    """Test _rowToExpense date conversion."""
 
     def test_date_object_converts_to_dd_mm_yyyy(self, postgres_repo):
         row = (1, 12345, 1, "Test", 100.0, 1, date(2026, 6, 15), 1, "pix")
-        expense = postgres_repo._row_to_expense(row)
+        expense = postgres_repo._rowToExpense(row)
         assert expense.date == "15-06-2026"
         assert expense.id == 1
         assert expense.name == "Test"
@@ -35,10 +35,10 @@ class TestRowToExpense:
 
     def test_date_string_passes_through(self, postgres_repo):
         row = (1, 12345, 1, "Test", 100.0, 1, "15-06-2026", 1, "pix")
-        expense = postgres_repo._row_to_expense(row)
+        expense = postgres_repo._rowToExpense(row)
         assert expense.date == "15-06-2026"
 
     def test_date_none_returns_none(self, postgres_repo):
         row = (1, 12345, 1, "Test", 100.0, 1, None, None, None)
-        expense = postgres_repo._row_to_expense(row)
+        expense = postgres_repo._rowToExpense(row)
         assert expense.date is None

@@ -6,7 +6,7 @@ class ExpenseValidator:
     """Validates expense inputs before processing."""
 
     @staticmethod
-    def validate_value(valor_str: str) -> tuple[bool, float, str]:
+    def validateValue(valor_str: str) -> tuple[bool, float, str]:
         """
         Validate expense value input.
         
@@ -22,7 +22,7 @@ class ExpenseValidator:
             return False, 0.0, "VALUE_INVALID"
 
     @staticmethod
-    def validate_name(name: str) -> tuple[bool, str]:
+    def validateName(name: str) -> tuple[bool, str]:
         """
         Validate expense name.
         - Must not be empty
@@ -47,7 +47,7 @@ class ExpenseValidator:
         return True, ""
 
     @staticmethod
-    def validate_installments(parcelas_str: str) -> tuple[bool, int, str]:
+    def validateInstallments(parcelas_str: str) -> tuple[bool, int, str]:
         """
         Validate number of installments.
         - Must be a positive integer

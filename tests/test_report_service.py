@@ -1,8 +1,8 @@
 from unittest.mock import create_autospec
 import pytest
-from database import IExpenseRepository, Expenses
-from services.report_service import ReportService
-from reports import MonthlySummary, QuickReport
+from Database import IExpenseRepository, Expenses
+from services.ReportService import ReportService
+from Reports import MonthlySummary, QuickReport
 
 
 @pytest.fixture
@@ -31,57 +31,57 @@ def sample_categories():
 
 
 class TestReportService:
-    def test_get_monthly_summary(self, mock_repo, sample_expenses, sample_categories):
-        mock_repo.get_by_user_and_month.return_value = sample_expenses
-        mock_repo.get_all_categories.return_value = sample_categories
+    def test_getMonthlySummary(self, mock_repo, sample_expenses, sample_categories):
+        mock_repo.getByUserAndMonth.return_value = sample_expenses
+        mock_repo.getAllCategories.return_value = sample_categories
         service = ReportService(mock_repo)
 
-        summary = service.get_monthly_summary(1, 2026, 6)
+        summary = service.getMonthlySummary(1, 2026, 6)
 
         assert isinstance(summary, MonthlySummary)
         assert summary.total_expenses == 2
         assert summary.total_amount == pytest.approx(230.50, 0.01)
 
-    def test_get_monthly_summary_no_expenses(self, mock_repo):
-        mock_repo.get_by_user_and_month.return_value = []
-        mock_repo.get_all_categories.return_value = []
+    def test_getMonthlySummary_no_expenses(self, mock_repo):
+        mock_repo.getByUserAndMonth.return_value = []
+        mock_repo.getAllCategories.return_value = []
         service = ReportService(mock_repo)
 
-        summary = service.get_monthly_summary(1, 2026, 6)
+        summary = service.getMonthlySummary(1, 2026, 6)
 
         assert summary.total_expenses == 0
         assert summary.total_amount == 0.0
 
-    def test_get_quick_report(self, mock_repo, sample_expenses):
+    def test_getQuickReport(self, mock_repo, sample_expenses):
         from datetime import datetime
-        mock_repo.get_by_user_and_month.side_effect = [sample_expenses, []]
-        mock_repo.get_total_by_month.side_effect = [230.50, 0.0]
-        mock_repo.get_all_categories.return_value = []
+        mock_repo.getByUserAndMonth.side_effect = [sample_expenses, []]
+        mock_repo.getTotalByMonth.side_effect = [230.50, 0.0]
+        mock_repo.getAllCategories.return_value = []
         service = ReportService(mock_repo)
 
-        report = service.get_quick_report(1)
+        report = service.getQuickReport(1)
 
         assert isinstance(report, QuickReport)
         assert report.current_month_total == pytest.approx(230.50, 0.01)
 
-    def test_format_monthly_summary(self, mock_repo, sample_expenses, sample_categories):
-        mock_repo.get_by_user_and_month.return_value = sample_expenses
-        mock_repo.get_all_categories.return_value = sample_categories
+    def test_formatMonthlySummary(self, mock_repo, sample_expenses, sample_categories):
+        mock_repo.getByUserAndMonth.return_value = sample_expenses
+        mock_repo.getAllCategories.return_value = sample_categories
         service = ReportService(mock_repo)
-        summary = service.get_monthly_summary(1, 2026, 6)
+        summary = service.getMonthlySummary(1, 2026, 6)
 
-        output = service.format_monthly_summary(summary)
+        output = service.formatMonthlySummary(summary)
 
         assert isinstance(output, str)
         assert "Supermercado" in output
 
-    def test_format_quick_report(self, mock_repo, sample_expenses):
-        mock_repo.get_by_user_and_month.side_effect = [sample_expenses, []]
-        mock_repo.get_total_by_month.side_effect = [230.50, 0.0]
-        mock_repo.get_all_categories.return_value = []
+    def test_formatQuickReport(self, mock_repo, sample_expenses):
+        mock_repo.getByUserAndMonth.side_effect = [sample_expenses, []]
+        mock_repo.getTotalByMonth.side_effect = [230.50, 0.0]
+        mock_repo.getAllCategories.return_value = []
         service = ReportService(mock_repo)
-        report = service.get_quick_report(1)
+        report = service.getQuickReport(1)
 
-        output = service.format_quick_report(report)
+        output = service.formatQuickReport(report)
 
         assert isinstance(output, str)

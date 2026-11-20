@@ -15,7 +15,7 @@ class ConversationManager:
         self._shown_dates: Dict[int, tuple] = {}
         self._lock = Lock()
 
-    def set_user_state(self, user_id: int, state_data: Dict[str, Any]) -> None:
+    def setUserState(self, user_id: int, state_data: Dict[str, Any]) -> None:
         """
         Set complete state for a user.
         
@@ -26,7 +26,7 @@ class ConversationManager:
         with self._lock:
             self._user_states[user_id] = state_data
 
-    def get_user_state(self, user_id: int) -> Dict[str, Any]:
+    def getUserState(self, user_id: int) -> Dict[str, Any]:
         """
         Get state for a user.
         
@@ -39,7 +39,7 @@ class ConversationManager:
         with self._lock:
             return self._user_states.get(user_id, {})
 
-    def update_user_state(self, user_id: int, key: str, value: Any) -> None:
+    def updateUserState(self, user_id: int, key: str, value: Any) -> None:
         """
         Update a specific state value for a user.
         
@@ -53,14 +53,14 @@ class ConversationManager:
                 self._user_states[user_id] = {}
             self._user_states[user_id][key] = value
 
-    def clear_user_state(self, user_id: int) -> None:
+    def clearUserState(self, user_id: int) -> None:
         """Clear all state for a user."""
         with self._lock:
             if user_id in self._user_states:
                 del self._user_states[user_id]
 
     # Date selection state management
-    def init_date_selection(self, chat_id: int, year: int, month: int) -> None:
+    def initDateSelection(self, chat_id: int, year: int, month: int) -> None:
         """
         Initialize date selection state.
         
@@ -78,30 +78,30 @@ class ConversationManager:
             }
             self._shown_dates[chat_id] = (year, month)
 
-    def get_date_selection_state(self, chat_id: int) -> Dict[str, Any]:
+    def getDateSelectionState(self, chat_id: int) -> Dict[str, Any]:
         """Get date selection state for a chat."""
         with self._lock:
             return self._date_selection_states.get(chat_id, {})
 
-    def update_date_selection_state(self, chat_id: int, key: str, value: Any) -> None:
+    def updateDateSelectionState(self, chat_id: int, key: str, value: Any) -> None:
         """Update a date selection state value."""
         with self._lock:
             if chat_id not in self._date_selection_states:
                 self._date_selection_states[chat_id] = {}
             self._date_selection_states[chat_id][key] = value
 
-    def get_shown_date(self, chat_id: int) -> tuple:
+    def getShownDate(self, chat_id: int) -> tuple:
         """Get currently shown date (year, month)."""
         with self._lock:
             now = datetime.now()
             return self._shown_dates.get(chat_id, (now.year, now.month))
 
-    def set_shown_date(self, chat_id: int, year: int, month: int) -> None:
+    def setShownDate(self, chat_id: int, year: int, month: int) -> None:
         """Set currently shown date."""
         with self._lock:
             self._shown_dates[chat_id] = (year, month)
 
-    def clear_date_selection(self, chat_id: int) -> None:
+    def clearDateSelection(self, chat_id: int) -> None:
         """Clear date selection state."""
         with self._lock:
             if chat_id in self._date_selection_states:
@@ -111,24 +111,24 @@ class ConversationManager:
 
     # Receipt / OCR state management
 
-    def set_receipt_state(self, user_id: int, state_data: Dict[str, Any]) -> None:
+    def setReceiptState(self, user_id: int, state_data: Dict[str, Any]) -> None:
         """Set complete receipt state for a user."""
         with self._lock:
             self._receipt_states[user_id] = state_data
 
-    def get_receipt_state(self, user_id: int) -> Dict[str, Any]:
+    def getReceiptState(self, user_id: int) -> Dict[str, Any]:
         """Get receipt state for a user, or empty dict."""
         with self._lock:
             return self._receipt_states.get(user_id, {})
 
-    def update_receipt_state(self, user_id: int, key: str, value: Any) -> None:
+    def updateReceiptState(self, user_id: int, key: str, value: Any) -> None:
         """Update a specific field in receipt state."""
         with self._lock:
             if user_id not in self._receipt_states:
                 self._receipt_states[user_id] = {}
             self._receipt_states[user_id][key] = value
 
-    def clear_receipt_state(self, user_id: int) -> None:
+    def clearReceiptState(self, user_id: int) -> None:
         """Remove receipt state for a user."""
         with self._lock:
             self._receipt_states.pop(user_id, None)

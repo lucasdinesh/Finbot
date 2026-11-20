@@ -38,14 +38,14 @@ class OcrService:
         return cls._instance
 
     @property
-    def llm_service(self):
+    def llmService(self):
         return self._llm_service
 
-    @llm_service.setter
-    def llm_service(self, service):
+    @llmService.setter
+    def llmService(self, service):
         self._llm_service = service
 
-    def _get_reader(self):
+    def _getReader(self):
         """Lazy-load EasyOCR reader."""
         if self._reader is not None:
             return self._reader
@@ -72,15 +72,15 @@ class OcrService:
             logger.info("Using EasyOCR engine")
         return self._reader
 
-    def _get_ocr(self):
+    def _getOcr(self):
         """Pre-download models at startup (warm-up)."""
-        return self._get_reader()
+        return self._getReader()
 
     # ------------------------------------------------------------------
     # OCR extraction
     # ------------------------------------------------------------------
 
-    def extract_text(self, image_bytes: bytes) -> List[Tuple[float, float]]:
+    def extractText(self, image_bytes: bytes) -> List[Tuple[float, float]]:
         """
         Run OCR on raw image bytes, trying grayscale and adaptive C=25
         preprocessing in parallel, picking the best result.
@@ -88,9 +88,9 @@ class OcrService:
         Returns a list of (text, confidence) tuples sorted top-to-bottom.
         """
         with self._ocr_lock:
-            return self._extract_text_locked(image_bytes)
+            return self._extractTextLocked(image_bytes)
 
-    def _extract_text_locked(self, image_bytes: bytes) -> List[Tuple[float, float]]:
+    def _extractTextLocked(self, image_bytes: bytes) -> List[Tuple[float, float]]:
         import numpy as np
         import cv2
 
@@ -115,13 +115,13 @@ class OcrService:
         logger.info("Image | brightness=%.1f contrast=%.1f sharpness=%.1f",
                      brightness, contrast, sharpness)
 
-        base_reader = self._get_reader()
+        base_reader = self._getReader()
 
         # Preprocess variants: grayscale and adaptive C=25
-        def make_grayscale(im):
+        def makeGrayscale(im):
             return cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
 
-        def make_adaptive_c25(im):
+        def makeAdaptiveC25(im):
             g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
             return cv2.adaptiveThreshold(
                 g, 255,
@@ -131,8 +131,8 @@ class OcrService:
             )
 
         variant_map = {
-            "grayscale": make_grayscale,
-            "adaptive C=25": make_adaptive_c25,
+            "grayscale": makeGrayscale,
+            "adaptive C=25": makeAdaptiveC25,
         }
 
         preprocessed = {}
@@ -147,7 +147,7 @@ class OcrService:
             logger.warning("All variants failed")
             return []
 
-        def run_variant(name):
+        def runVariant(name):
             start = time.time()
             try:
                 r_fd = os.dup(2)
@@ -176,7 +176,7 @@ class OcrService:
 
         per_variant = {}
         for name in preprocessed:
-            _, extracted, elapsed, error = run_variant(name)
+            _, extracted, elapsed, error = runVariant(name)
             score = sum(c for _, c in extracted) / len(extracted) if extracted else 0.0
             per_variant[name] = {
                 "extracted": extracted,
@@ -237,7 +237,7 @@ class OcrService:
     # Receipt parsing
     # ------------------------------------------------------------------
 
-    def parse_receipt(self, ocr_results: List[Tuple[str, float]]) -> dict:
+    def parseReceipt(self, ocr_results: List[Tuple[str, float]]) -> dict:
         """
         Parse OCR results into structured receipt data using LLM.
 
@@ -254,7 +254,7 @@ class OcrService:
 
         if self._llm_service:
             try:
-                fields = self._llm_service.extract_receipt_fields(raw_text)
+                fields = self._llm_service.extractReceiptFields(raw_text)
                 if fields:
                     logger.info("LLM extraction succeeded: %s", fields)
                     return {

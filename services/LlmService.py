@@ -6,7 +6,7 @@ from typing import Optional
 from datetime import datetime
 from openai import OpenAI
 
-from config import LLM_SYSTEM_PROMPT, LLM_USER_PROMPT
+from Config import LLM_SYSTEM_PROMPT, LLM_USER_PROMPT
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -34,10 +34,10 @@ class LlamaService:
             logger.info("LLM service enabled with model %s at %s", model, base_url)
             self._client = OpenAI(api_key=api_key, base_url=base_url)
 
-    def warm_up(self):
+    def warmUp(self):
         pass
 
-    def extract_receipt_fields(self, raw_text: str) -> Optional[dict]:
+    def extractReceiptFields(self, raw_text: str) -> Optional[dict]:
         if self._client is None:
             return None
 
@@ -69,9 +69,9 @@ class LlamaService:
             logger.warning("LLM API call failed: %s", exc)
             return None
 
-        result = self._parse_output(text)
+        result = self._parseOutput(text)
         if result:
-            result = self._fix_date_year(result)
+            result = self._fixDateYear(result)
             logger.info("LLM extracted fields: %s", result)
         else:
             logger.warning("LLM output parsing failed — output was: %.200s", text)
@@ -85,7 +85,7 @@ class LlamaService:
         return "...\n" + text[-LlamaService._MAX_INPUT_CHARS:]
 
     @staticmethod
-    def _parse_output(text: str) -> Optional[dict]:
+    def _parseOutput(text: str) -> Optional[dict]:
         start = text.find("{")
         end = text.rfind("}")
         if start < 0 or end <= start:
@@ -115,7 +115,7 @@ class LlamaService:
         return result
 
     @staticmethod
-    def _fix_date_year(result: dict) -> dict:
+    def _fixDateYear(result: dict) -> dict:
         """Force the current year on the date if it differs from the actual year."""
         date_str = result.get("date")
         if not date_str:

@@ -2,11 +2,11 @@
 import json
 import calendar as cal_mod
 from datetime import datetime
-from handlers.base_handler import BaseHandler
-import inline_calendar
+from handlers.BaseHandler import BaseHandler
+import InlineCalendar
 from telebot import types
-from config import MAX_DATE_INTERVAL
-from messages import (
+from Config import MAX_DATE_INTERVAL
+from Messages import (
     DATE_SELECT_START, DATE_SELECT_END, DATE_START_SELECTED, DATE_END_SELECTED,
     DATE_ALREADY_SELECTED_START, DATE_ALREADY_SELECTED_END, 
     DATE_SELECTED_CONFIRMATION, DATE_FUTURE_NOT_ALLOWED, DATE_INTERVAL_TOO_LARGE,
@@ -29,27 +29,27 @@ class DateHandler(BaseHandler):
         super().__init__(bot, state_manager)
         self.expense_service = expense_service
 
-    def handle_getbydate(self, message) -> None:
+    def handleGetByDate(self, message) -> None:
         """Handle /getbydate command - initiate date selection."""
         now = datetime.now()
         chat_id = message.chat.id
         
         # Initialize date selection state
-        self.state.init_date_selection(chat_id, now.year, now.month)
+        self.state.initDateSelection(chat_id, now.year, now.month)
         
         # Create calendar markups in Portuguese
-        start_calendar_json = inline_calendar.create_calendar(now.year, now.month, prefix="START-", language="pt")
-        end_calendar_json = inline_calendar.create_calendar(now.year, now.month, prefix="END-", language="pt")
+        start_calendar_json = inline_calendar.createCalendar(now.year, now.month, prefix="START-", language="pt")
+        end_calendar_json = inline_calendar.createCalendar(now.year, now.month, prefix="END-", language="pt")
         
         # Parse calendars
-        start_markup = self._json_to_markup(start_calendar_json)
-        end_markup = self._json_to_markup(end_calendar_json)
+        start_markup = self._jsonToMarkup(start_calendar_json)
+        end_markup = self._jsonToMarkup(end_calendar_json)
         
         # Send calendar selections
         self.bot.send_message(chat_id, DATE_SELECT_START, reply_markup=start_markup)
         self.bot.send_message(chat_id, DATE_SELECT_END, reply_markup=end_markup)
 
-    def handle_month_navigation(self, callback) -> None:
+    def handleMonthNavigation(self, callback) -> None:
         """Handle prev/next month navigation in calendar."""
         chat_id = callback.message.chat.id
         parts = callback.data.split(";")
@@ -68,10 +68,10 @@ class DateHandler(BaseHandler):
             else:
                 month += 1
         cal_mod.monthrange(year, month)  # validate month
-        self.state.set_shown_date(chat_id, year, month)
+        self.state.setShownDate(chat_id, year, month)
         prefix = "START-" if "START-" in action else "END-"
-        calendar_json = inline_calendar.create_calendar(year, month, prefix=prefix, language="pt")
-        markup = self._json_to_markup(calendar_json)
+        calendar_json = inline_calendar.createCalendar(year, month, prefix=prefix, language="pt")
+        markup = self._jsonToMarkup(calendar_json)
         self.bot.edit_message_reply_markup(
             chat_id=chat_id,
             message_id=callback.message.message_id,
@@ -79,11 +79,11 @@ class DateHandler(BaseHandler):
         )
         self.bot.answer_callback_query(callback.id)
 
-    def handle_day_selection(self, callback) -> None:
+    def handleDaySelection(self, callback) -> None:
         """Handle day selection from calendar."""
         chat_id = callback.message.chat.id
-        saved_date = self.state.get_shown_date(chat_id)
-        date_state = self.state.get_date_selection_state(chat_id)
+        saved_date = self.state.getShownDate(chat_id)
+        date_state = self.state.getDateSelectionState(chat_id)
         
         # Extract day from callback data
         last_sep = callback.data.rfind(';') + 1
@@ -112,13 +112,13 @@ class DateHandler(BaseHandler):
         
         # Update state
         if calendar_type == "start":
-            self.state.update_date_selection_state(chat_id, "start_date", selected_date)
-            self.state.update_date_selection_state(chat_id, "start_selected", True)
-            self.send_info(chat_id, DATE_START_SELECTED.format(date=selected_date))
+            self.state.updateDateSelectionState(chat_id, "start_date", selected_date)
+            self.state.updateDateSelectionState(chat_id, "start_selected", True)
+            self.sendInfo(chat_id, DATE_START_SELECTED.format(date=selected_date))
         else:
-            self.state.update_date_selection_state(chat_id, "end_date", selected_date)
-            self.state.update_date_selection_state(chat_id, "end_selected", True)
-            self.send_info(chat_id, DATE_END_SELECTED.format(date=selected_date))
+            self.state.updateDateSelectionState(chat_id, "end_date", selected_date)
+            self.state.updateDateSelectionState(chat_id, "end_selected", True)
+            self.sendInfo(chat_id, DATE_END_SELECTED.format(date=selected_date))
         
         # Remove calendar
         self.bot.edit_message_reply_markup(
@@ -130,11 +130,11 @@ class DateHandler(BaseHandler):
         self.bot.answer_callback_query(callback.id, text=DATE_SELECTED_CONFIRMATION)
         
         # Check if both dates are selected
-        date_state = self.state.get_date_selection_state(chat_id)
+        date_state = self.state.getDateSelectionState(chat_id)
         if date_state.get("start_selected") and date_state.get("end_selected"):
-            self._process_date_range_query(chat_id, callback.from_user.id, date_state)
+            self._processDateRangeQuery(chat_id, callback.from_user.id, date_state)
 
-    def _process_date_range_query(self, chat_id: int, user_id: int, date_state: dict) -> None:
+    def _processDateRangeQuery(self, chat_id: int, user_id: int, date_state: dict) -> None:
         """Process expense query for date range with validation."""
         try:
             start_date_str = date_state.get("start_date")
@@ -155,12 +155,12 @@ class DateHandler(BaseHandler):
 
             if months_diff > MAX_DATE_INTERVAL or (months_diff == MAX_DATE_INTERVAL and day_diff > 0):
                 error_msg = DATE_INTERVAL_TOO_LARGE.format(max_months=MAX_DATE_INTERVAL)
-                self.send_error(chat_id, error_msg)
-                self.state.clear_date_selection(chat_id)
+                self.sendError(chat_id, error_msg)
+                self.state.clearDateSelection(chat_id)
                 return
             
             # Get expenses from service
-            expenses = self.expense_service.get_expenses_by_date_range(start_date_str, end_date_str)
+            expenses = self.expense_service.getExpensesByDateRange(start_date_str, end_date_str)
             
             # Filter by user
             user_expenses = [e for e in expenses if e.user_id == user_id]
@@ -171,7 +171,7 @@ class DateHandler(BaseHandler):
                     start_date=start_date_str,
                     end_date=end_date_str
                 )
-                self.send_info(chat_id, result_msg)
+                self.sendInfo(chat_id, result_msg)
             else:
                 header = DATE_RANGE_HEADER.format(
                     start_date=start_date_str,
@@ -190,16 +190,16 @@ class DateHandler(BaseHandler):
                     )
                 result_msg += DATE_RANGE_TOTAL.format(total=total)
                 
-                self.send_info(chat_id, result_msg)
+                self.sendInfo(chat_id, result_msg)
             
             # Clear date selection state
-            self.state.clear_date_selection(chat_id)
+            self.state.clearDateSelection(chat_id)
         except Exception as e:
-            self.send_error(chat_id, f"❌ Erro ao processar intervalo de datas: {str(e)}")
-            self.state.clear_date_selection(chat_id)
+            self.sendError(chat_id, f"❌ Erro ao processar intervalo de datas: {str(e)}")
+            self.state.clearDateSelection(chat_id)
 
     @staticmethod
-    def _json_to_markup(calendar_json: str) -> types.InlineKeyboardMarkup:
+    def _jsonToMarkup(calendar_json: str) -> types.InlineKeyboardMarkup:
         """Convert calendar JSON to InlineKeyboardMarkup."""
         markup = types.InlineKeyboardMarkup()
         keyboard = json.loads(calendar_json)['inline_keyboard']

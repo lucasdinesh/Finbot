@@ -1,6 +1,6 @@
 """Report generation service."""
-from reports import ReportGenerator, MonthlySummary, QuickReport
-from database import IExpenseRepository
+from Reports import ReportGenerator, MonthlySummary, QuickReport
+from Database import IExpenseRepository
 
 
 class ReportService:
@@ -15,7 +15,7 @@ class ReportService:
         """
         self.report_generator = ReportGenerator(repository)
 
-    def get_monthly_summary(
+    def getMonthlySummary(
         self, 
         user_id: int, 
         year: int, 
@@ -32,9 +32,9 @@ class ReportService:
         Returns:
             MonthlySummary object
         """
-        return self.report_generator.get_monthly_summary(user_id, year, month)
+        return self.report_generator.getMonthlySummary(user_id, year, month)
 
-    def get_quick_report(self, user_id: int) -> QuickReport:
+    def getQuickReport(self, user_id: int) -> QuickReport:
         """
         Get quick report comparing current and previous month.
         
@@ -44,12 +44,12 @@ class ReportService:
         Returns:
             QuickReport object
         """
-        return self.report_generator.get_quick_report(user_id)
+        return self.report_generator.getQuickReport(user_id)
 
-    def format_monthly_summary(self, summary: MonthlySummary) -> str:
+    def formatMonthlySummary(self, summary: MonthlySummary) -> str:
         """Format monthly summary as text."""
-        return self.report_generator.format_monthly_summary(summary)
+        return self.report_generator.formatMonthlySummary(summary)
 
-    def format_quick_report(self, report: QuickReport) -> str:
+    def formatQuickReport(self, report: QuickReport) -> str:
         """Format quick report as text."""
-        return self.report_generator.format_quick_report(report)
+        return self.report_generator.formatQuickReport(report)
