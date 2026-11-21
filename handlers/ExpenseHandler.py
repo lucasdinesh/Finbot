@@ -10,6 +10,8 @@ from Messages import (
     ADD_INSTALLMENTS_PROMPT, ADD_SUCCESS,
     ADD_PAYMENT_PROMPT, PAYMENT_PIX, PAYMENT_DINHEIRO, PAYMENT_CREDITO,
     ADD_CATEGORY_PROMPT, ADD_CATEGORY_CUSTOM_PROMPT, CATEGORY_OTHER,
+    ADD_PERSON_PROMPT, ADD_PERSON_NEW, ADD_PERSON_NAME_PROMPT,
+    PERSON_INVALID, PERSON_REQUIRED, PERSON_UNKNOWN,
     VALUE_INVALID, VALUE_MUST_BE_POSITIVE, NAME_EMPTY, NAME_TOO_LONG,
     NAME_NOT_ALPHANUMERIC,
     INSTALLMENTS_INVALID, INSTALLMENTS_TOO_LARGE, INSTALLMENTS_PROMPT_MORE,
@@ -19,6 +21,7 @@ from Messages import (
     EDIT_PROMPT, EDIT_NOT_FOUND, EDIT_FIELD_PROMPT,
     EDIT_FIELD_VALUE, EDIT_FIELD_NAME, EDIT_FIELD_DATE,
     EDIT_FIELD_INSTALLMENTS, EDIT_FIELD_CATEGORY, EDIT_FIELD_PAYMENT,
+    EDIT_FIELD_PERSON,
     EDIT_NEW_VALUE, EDIT_SUCCESS, EDIT_CANCELLED,
 )
 
@@ -146,7 +149,7 @@ class ExpenseHandler(BaseHandler):
             self._askInstallments(chat_id, user_id)
         else:
             self.state.updateUserState(user_id, "installment", "1")
-            self._askCategory(chat_id, user_id)
+            self._askPerson(chat_id, user_id)
 
         self.bot.answer_callback_query(call.id)
 
@@ -168,7 +171,7 @@ class ExpenseHandler(BaseHandler):
         installment = int(call.data.split("_")[1])
         self.state.updateUserState(user_id, "installment", str(installment))
         self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
-        self._askCategory(chat_id, user_id)
+        self._askPerson(chat_id, user_id)
         self.bot.answer_callback_query(call.id)
 
     def processInstallments(self, message) -> None:
@@ -185,7 +188,86 @@ class ExpenseHandler(BaseHandler):
             return
 
         self.state.updateUserState(message.from_user.id, "installment", str(parcelas))
-        self._askCategory(message.chat.id, message.from_user.id)
+        self._askPerson(message.chat.id, message.from_user.id)
+
+    # ------------------------------------------------------------------
+    # Person selection
+    # ------------------------------------------------------------------
+
+    def _askPerson(self, chat_id: int, user_id: int) -> None:
+        """Show person inline buttons plus an option to create a new person."""
+        people = self.expense_service.getPeople()
+
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        for person_id, person_name in people:
+            keyboard.add(
+                types.InlineKeyboardButton(person_name, callback_data=f"ADD_PERSON_SEL_{person_id}")
+            )
+        keyboard.add(
+            types.InlineKeyboardButton(ADD_PERSON_NEW, callback_data="ADD_PERSON_NEW")
+        )
+
+        self.state.updateUserState(user_id, "person", None)
+        self.bot.clear_step_handler_by_chat_id(chat_id)
+        msg = self.bot.send_message(chat_id, ADD_PERSON_PROMPT, reply_markup=keyboard)
+        self.registerNextHandler(msg, self._handle_unexpected_person_text, chat_id, user_id)
+
+    def _handleUnexpectedPersonText(self, message, chat_id, user_id):
+        text = self._getText(message)
+        if self.isCancelCommand(text):
+            return self.handleCancel(chat_id)
+        self.sendError(message.chat.id, "❌ Use os botões para selecionar a pessoa.")
+        self._askPerson(chat_id, user_id)
+
+    def handleAddPersonCallback(self, call) -> None:
+        """Handle person selection (or new person) during expense creation."""
+        user_id = call.from_user.id
+        chat_id = call.message.chat.id
+
+        if call.data == "ADD_PERSON_NEW":
+            self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            msg = self.bot.send_message(chat_id, ADD_PERSON_NAME_PROMPT)
+            self.registerNextHandler(msg, self.process_new_person)
+            self.bot.answer_callback_query(call.id)
+            return
+
+        try:
+            person_id = int(call.data.replace("ADD_PERSON_SEL_", ""))
+        except ValueError:
+            self.bot.answer_callback_query(call.id)
+            return
+
+        people = dict(self.expense_service.getPeople())
+        person_name = people.get(person_id)
+        if not person_name:
+            self.sendError(chat_id, PERSON_REQUIRED)
+            self._askPerson(chat_id, user_id)
+            self.bot.answer_callback_query(call.id)
+            return
+
+        self.state.updateUserState(user_id, "person", person_name)
+        self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+        self.bot.answer_callback_query(call.id)
+        self._askCategory(chat_id, user_id)
+
+    def processNewPerson(self, message) -> None:
+        """Create a new person and continue the expense flow."""
+        name = self._getText(message)
+        chat_id = message.chat.id
+        user_id = message.from_user.id
+
+        if self.isCancelCommand(name):
+            return self.handleCancel(chat_id)
+
+        try:
+            self.expense_service.addPerson(name)
+        except ValueError:
+            self.sendError(chat_id, PERSON_INVALID)
+            self.registerNextHandler(message, self.process_new_person)
+            return
+
+        self.state.updateUserState(user_id, "person", name.strip())
+        self._askCategory(chat_id, user_id)
 
     # ------------------------------------------------------------------
     # Category selection
@@ -272,6 +354,12 @@ class ExpenseHandler(BaseHandler):
         installment = int(user_state.get("installment", 1))
         category_id = user_state.get("category_id")
         payment_method = user_state.get("payment_method")
+        person = user_state.get("person")
+
+        if not person:
+            self.sendError(chat_id, PERSON_REQUIRED)
+            self._askPerson(chat_id, user_id)
+            return
 
         try:
             alert = self.expense_service.createExpense(
@@ -282,6 +370,7 @@ class ExpenseHandler(BaseHandler):
                 date=date_despesa,
                 category_id=category_id,
                 payment_method=payment_method,
+                person=person,
             )
         except ValueError as e:
             error_key = str(e)
@@ -304,6 +393,7 @@ class ExpenseHandler(BaseHandler):
             date=date_despesa or "hoje",
             installments_line=inst_line,
         )
+        success_msg += f"\n👤 Pessoa: {person}"
         self.sendSuccess(chat_id, success_msg)
 
         if alert:
@@ -424,6 +514,7 @@ class ExpenseHandler(BaseHandler):
                 date=exp.date,
                 installment=exp.installment,
                 payment_method=pm,
+                person=exp.person or PERSON_UNKNOWN,
             )
             self.sendInfo(chat_id, text)
 
@@ -480,6 +571,7 @@ class ExpenseHandler(BaseHandler):
             types.InlineKeyboardButton(EDIT_FIELD_INSTALLMENTS, callback_data="EDIT_INSTALLMENTS"),
             types.InlineKeyboardButton(EDIT_FIELD_CATEGORY, callback_data="EDIT_CATEGORY"),
             types.InlineKeyboardButton(EDIT_FIELD_PAYMENT, callback_data="EDIT_PAYMENT"),
+            types.InlineKeyboardButton(EDIT_FIELD_PERSON, callback_data="EDIT_PERSON"),
         )
         self.bot.send_message(chat_id, EDIT_FIELD_PROMPT, reply_markup=keyboard)
 
@@ -544,6 +636,35 @@ class ExpenseHandler(BaseHandler):
             self.bot.answer_callback_query(call.id)
             return
 
+        if field.startswith("EDIT_PERSON_SEL_"):
+            try:
+                person_id = int(field.replace("EDIT_PERSON_SEL_", ""))
+            except ValueError:
+                self.bot.answer_callback_query(call.id)
+                return
+            people = dict(self.expense_service.getPeople())
+            person_name = people.get(person_id)
+            if person_name:
+                expense_id = self.state.getUserState(user_id).get("edit_expense_id")
+                if expense_id:
+                    try:
+                        self.expense_service.updateExpense(expense_id, person=person_name)
+                        self.sendSuccess(chat_id, EDIT_SUCCESS)
+                    except Exception as e:
+                        self.sendError(chat_id, f"❌ Erro ao editar: {str(e)[:100]}")
+            self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            self.state.clearUserState(user_id)
+            self.bot.answer_callback_query(call.id)
+            return
+
+        if field == "EDIT_PERSON_NEW":
+            self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            self.state.updateUserState(user_id, "edit_field", "EDIT_PERSON")
+            msg = self.bot.send_message(chat_id, ADD_PERSON_NAME_PROMPT)
+            self.registerNextHandler(msg, self.process_edit_value)
+            self.bot.answer_callback_query(call.id)
+            return
+
         field_map = {
             "EDIT_VALUE": "valor",
             "EDIT_NAME": "nome",
@@ -551,6 +672,7 @@ class ExpenseHandler(BaseHandler):
             "EDIT_INSTALLMENTS": "parcelas",
             "EDIT_CATEGORY": "categoria",
             "EDIT_PAYMENT": "forma de pagamento",
+            "EDIT_PERSON": "pessoa",
         }
         field_name = field_map.get(field, "")
         if not field_name:
@@ -565,6 +687,8 @@ class ExpenseHandler(BaseHandler):
             self._askEditCategory(chat_id, user_id)
         elif field == "EDIT_INSTALLMENTS":
             self._askEditInstallments(chat_id, user_id)
+        elif field == "EDIT_PERSON":
+            self._askEditPerson(chat_id, user_id)
         else:
             expense_id = self.state.getUserState(user_id).get("edit_expense_id")
             current_value = ""
@@ -606,6 +730,18 @@ class ExpenseHandler(BaseHandler):
         )
         self.state.updateUserState(user_id, "edit_field", "EDIT_PAYMENT")
         self.bot.send_message(chat_id, ADD_PAYMENT_PROMPT, reply_markup=keyboard)
+
+    def _askEditPerson(self, chat_id: int, user_id: int) -> None:
+        """Show person inline buttons during edit."""
+        people = self.expense_service.getPeople()
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        for person_id, person_name in people:
+            keyboard.add(
+                types.InlineKeyboardButton(person_name, callback_data=f"EDIT_PERSON_SEL_{person_id}")
+            )
+        keyboard.add(types.InlineKeyboardButton(ADD_PERSON_NEW, callback_data="EDIT_PERSON_NEW"))
+        self.state.updateUserState(user_id, "edit_field", "EDIT_PERSON")
+        self.bot.send_message(chat_id, ADD_PERSON_PROMPT, reply_markup=keyboard)
 
     def _askEditCategory(self, chat_id: int, user_id: int) -> None:
         """Show category inline buttons during edit."""
@@ -686,6 +822,8 @@ class ExpenseHandler(BaseHandler):
                 update_kwargs["category_id"] = expense.category_id
             elif field == "EDIT_PAYMENT":
                 update_kwargs["payment_method"] = expense.payment_method
+            elif field == "EDIT_PERSON":
+                update_kwargs["person"] = expense.person
             if update_kwargs:
                 try:
                     self.expense_service.updateExpense(expense_id, **update_kwargs)
@@ -749,6 +887,16 @@ class ExpenseHandler(BaseHandler):
                 self.registerNextHandler(msg, self.process_edit_value)
                 return
             update_kwargs["payment_method"] = pm
+
+        elif field == "EDIT_PERSON":
+            try:
+                self.expense_service.addPerson(new_value)
+                update_kwargs["person"] = new_value.strip()
+            except ValueError:
+                self.sendError(chat_id, PERSON_INVALID)
+                msg = self.bot.send_message(chat_id, ADD_PERSON_NAME_PROMPT)
+                self.registerNextHandler(msg, self.process_edit_value)
+                return
 
         if update_kwargs:
             try:

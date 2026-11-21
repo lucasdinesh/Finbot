@@ -36,6 +36,7 @@ from handlers.BudgetHandler import BudgetHandler
 from handlers.InsightHandler import InsightHandler
 from handlers.RecurringHandler import RecurringHandler
 from handlers.GoalHandler import GoalHandler
+from handlers.PersonHandler import PersonHandler
 
 
 class ExpenseRepositorySingleton:
@@ -80,6 +81,7 @@ budget_handler = BudgetHandler(bot, state_manager, expense_service)
 insight_handler = InsightHandler(bot, state_manager, expense_service)
 recurring_handler = RecurringHandler(bot, state_manager, expense_service)
 goal_handler = GoalHandler(bot, state_manager, expense_service)
+person_handler = PersonHandler(bot, state_manager, report_service, expense_service)
 
 # ============================================================================
 # BOT COMMAND SETUP
@@ -104,6 +106,12 @@ def setupBotCommands():
         types.BotCommand("resumo_mensal", "Resumo detalhado do mês atual"),
         types.BotCommand("relatorio", "Relatório rápido comparando mês atual com anterior"),
         types.BotCommand("comparativo", "Comparativo de gastos mês a mês"),
+        types.BotCommand("pessoa", "Gastos por pessoa com exportação CSV/XLSX"),
+
+        # Pessoas
+        types.BotCommand("pessoas", "Lista as pessoas cadastradas"),
+        types.BotCommand("adicionar_pessoa", "Cadastra uma pessoa"),
+        types.BotCommand("remover_pessoa", "Remove uma pessoa da lista"),
 
         # Categorias e Orçamentos
         types.BotCommand("categorias", "Lista todas as categorias"),
@@ -194,6 +202,30 @@ def monthlySummaryCmd(message):
 def quickReportCmd(message):
     """Handle /relatorio command."""
     report_handler.handleQuickReport(message)
+
+
+@bot.message_handler(commands=['pessoa'])
+def personReportCmd(message):
+    """Handle /pessoa command."""
+    person_handler.handlePersonReport(message)
+
+
+@bot.message_handler(commands=['pessoas'])
+def listPeopleCmd(message):
+    """Handle /pessoas command."""
+    person_handler.handleListPeople(message)
+
+
+@bot.message_handler(commands=['adicionar_pessoa'])
+def addPersonCmd(message):
+    """Handle /adicionar_pessoa command."""
+    person_handler.handleAddPerson(message)
+
+
+@bot.message_handler(commands=['remover_pessoa'])
+def removePersonCmd(message):
+    """Handle /remover_pessoa command."""
+    person_handler.handleRemovePerson(message)
 
 
 @bot.message_handler(commands=['listar'])
@@ -300,6 +332,10 @@ BaseHandler.registerCommands({
     "deletar": expense_handler.handleDeleteCommand,
     "resumo_mensal": report_handler.handleMonthlySummary,
     "relatorio": report_handler.handleQuickReport,
+    "pessoa": person_handler.handlePersonReport,
+    "pessoas": person_handler.handleListPeople,
+    "adicionar_pessoa": person_handler.handleAddPerson,
+    "remover_pessoa": person_handler.handleRemovePerson,
     "comparativo": insight_handler.handleInsights,
     "categorias": category_handler.handleListCategories,
     "definir_orcamento": budget_handler.handleSetBudget,
@@ -350,6 +386,51 @@ def handleInstallmentCallback(call):
         expense_handler.handleInstallmentCallback(call)
     except Exception:
         logging.getLogger("financialbot").error("handleInstallmentCallback crashed", exc_info=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('ADD_PERSON_'))
+def handleAddPersonCallback(call):
+    """Handle person selection/new person during expense creation."""
+    try:
+        expense_handler.handleAddPersonCallback(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handleAddPersonCallback crashed", exc_info=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('RPERSON_'))
+def handleRecurringPersonCallback(call):
+    """Handle person selection for recurring expenses."""
+    try:
+        recurring_handler.handlePersonCallback(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handleRecurringPersonCallback crashed", exc_info=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('RPT_SEL_'))
+def handlePersonReportSelectCallback(call):
+    """Handle person selection for /pessoa."""
+    try:
+        person_handler.handlePersonSelect(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handlePersonReportSelectCallback crashed", exc_info=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('RPT_EXPORT_'))
+def handlePersonExportCallback(call):
+    """Handle CSV/XLSX export for /pessoa."""
+    try:
+        person_handler.handleExport(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handlePersonExportCallback crashed", exc_info=True)
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('DELPERSON_'))
+def handleDeletePersonCallback(call):
+    """Handle removal of a person from the shared list."""
+    try:
+        person_handler.handleRemovePersonCallback(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handleDeletePersonCallback crashed", exc_info=True)
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith('CATEGORY'))
@@ -443,6 +524,7 @@ def generateRecurringExpenses():
                 date=expense_date,
                 category_id=r["category_id"],
                 payment_method=r["payment_method"],
+                person=r.get("person"),
             )
             expense_service.markRecurringGenerated(r["id"], today)
             logger.info("Auto-generated recurring expense: %s for user %d", r["name"], r["user_id"])

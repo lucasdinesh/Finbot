@@ -18,6 +18,7 @@ class Expenses:
     category_id: Optional[int] = None
     payment_method: Optional[str] = None
     local_id: Optional[int] = None
+    person: Optional[str] = None
 
 
 class IExpenseRepository(ABC):
@@ -53,6 +54,16 @@ class IExpenseRepository(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def getByPersonAndMonth(self, person: str, year: int, month: int) -> list[Expenses]:
+        """Get expenses attributed to a person across all users in a given month."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def getByPerson(self, person: str) -> list[Expenses]:
+        """Get all expenses attributed to a person across all users."""
+        raise NotImplementedError
+
+    @abstractmethod
     def getTotalByMonth(self, user_id: int, year: int, month: int) -> float:
         """Get total expense amount for a user in a given month."""
         raise NotImplementedError
@@ -80,6 +91,23 @@ class IExpenseRepository(ABC):
     @abstractmethod
     def searchByName(self, user_id: int, query: str) -> list[Expenses]:
         """Search expenses by name (LIKE)."""
+        raise NotImplementedError
+
+    # --- People (shared across all bot users) ---
+
+    @abstractmethod
+    def addPerson(self, name: str) -> int:
+        """Create a person if it does not exist and return its ID."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def getPeople(self) -> list[tuple]:
+        """Return list of (id, name) for all people."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def deletePerson(self, person_id: int) -> None:
+        """Delete a person from the selectable list (historical expenses keep their label)."""
         raise NotImplementedError
 
     # --- Category ---
@@ -136,7 +164,7 @@ class IExpenseRepository(ABC):
     def addRecurringExpense(
         self, user_id: int, name: str, amount: float,
         category_id: int | None, payment_method: str | None,
-        day_of_month: int,
+        day_of_month: int, person: str | None = None,
     ) -> int:
         raise NotImplementedError
 

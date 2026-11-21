@@ -49,6 +49,15 @@ class ExpenseService:
             if pm not in _VALID_PAYMENT_METHODS:
                 raise ValueError("PAYMENT_METHOD_INVALID")
 
+    @staticmethod
+    def _validatePerson(person: object) -> None:
+        if person is None:
+            return
+        if not isinstance(person, str) or not person.strip():
+            raise ValueError("PERSON_INVALID")
+        if len(person.strip()) > 50:
+            raise ValueError("PERSON_TOO_LONG")
+
     def createExpense(
         self,
         user_id: int,
@@ -58,6 +67,7 @@ class ExpenseService:
         date: str = None,
         category_id: int = None,
         payment_method: str = None,
+        person: str = None,
     ) -> Optional[str]:
         if date:
             self._validateDate(date)
@@ -66,20 +76,26 @@ class ExpenseService:
         self._validateName(name)
         self._validateInstallments(installments)
         self._validatePaymentMethod(payment_method)
+        self._validatePerson(person)
+        if isinstance(person, str):
+            person = person.strip()
 
         logger.info(
-            "Saving expense: user=%d, name=%s, amount=%.2f, installments=%d, date=%s, category_id=%s, payment_method=%s",
-            user_id, name, amount, installments, date or "today", category_id, payment_method,
+            "Saving expense: user=%d, name=%s, amount=%.2f, installments=%d, date=%s, category_id=%s, payment_method=%s, person=%s",
+            user_id, name, amount, installments, date or "today", category_id, payment_method, person,
         )
-        self.repository.add(
-            name=name,
-            amount=amount,
-            installment=installments,
-            user_id=user_id,
-            date=date,
-            category_id=category_id,
-            payment_method=payment_method,
-        )
+        add_kwargs = {
+            "name": name,
+            "amount": amount,
+            "installment": installments,
+            "user_id": user_id,
+            "date": date,
+            "category_id": category_id,
+            "payment_method": payment_method,
+        }
+        if person is not None:
+            add_kwargs["person"] = person
+        self.repository.add(**add_kwargs)
         logger.info("Expense saved successfully")
 
         alert = self._checkBudgetAlert(user_id, category_id)
@@ -114,6 +130,13 @@ class ExpenseService:
         result = self.repository.getByUserAndMonth(user_id, year, month)
         logger.info("get_expenses_by_month(user=%d, %d-%02d): %d expenses",
                      user_id, year, month, len(result))
+        return result
+
+    def getExpensesByPersonAndMonth(self, person: str, year: int, month: int) -> List[Expenses]:
+        """Family mode: all users' expenses attributed to a person."""
+        result = self.repository.getByPersonAndMonth(person, year, month)
+        logger.info("get_expenses_by_person_and_month(person=%s, %d-%02d): %d expenses",
+                     person, year, month, len(result))
         return result
 
     def getTotalByMonth(
@@ -164,6 +187,10 @@ class ExpenseService:
             self._validateDate(kwargs["date"])
         if "payment_method" in kwargs:
             self._validatePaymentMethod(kwargs["payment_method"])
+        if "person" in kwargs:
+            self._validatePerson(kwargs["person"])
+            if isinstance(kwargs["person"], str):
+                kwargs["person"] = kwargs["person"].strip()
         logger.info("update_expense(id=%d, kwargs=%s)", expense_id, kwargs)
         self.repository.update(expense_id, **kwargs)
 
@@ -207,9 +234,25 @@ class ExpenseService:
     def deleteSavingsGoal(self, goal_id: int) -> None:
         self.repository.deleteSavingsGoal(goal_id)
 
+    # --- People ---
+
+    def getPeople(self) -> list[tuple]:
+        return self.repository.getPeople()
+
+    def addPerson(self, name: str) -> int:
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("NAME_EMPTY")
+        if len(name) > 50:
+            raise ValueError("NAME_TOO_LONG")
+        return self.repository.addPerson(name)
+
+    def deletePerson(self, person_id: int) -> None:
+        self.repository.deletePerson(person_id)
+
     def addRecurringExpense(self, user_id: int, name: str, amount: float,
                               category_id: int | None, payment_method: str | None,
-                              day_of_month: int) -> int:
+                              day_of_month: int, person: str | None = None) -> int:
         if not name:
             raise ValueError("NAME_EMPTY")
         if len(name) > 100:
@@ -217,9 +260,18 @@ class ExpenseService:
         self._validateAmount(amount)
         if payment_method is not None:
             self._validatePaymentMethod(payment_method)
+        self._validatePerson(person)
+        if isinstance(person, str):
+            person = person.strip()
         if not isinstance(day_of_month, int) or day_of_month < 1 or day_of_month > 31:
             raise ValueError("DAY_INVALID")
-        return self.repository.addRecurringExpense(user_id, name, amount, category_id, payment_method, day_of_month)
+        if person is None:
+            return self.repository.addRecurringExpense(
+                user_id, name, amount, category_id, payment_method, day_of_month
+            )
+        return self.repository.addRecurringExpense(
+            user_id, name, amount, category_id, payment_method, day_of_month, person
+        )
 
     def getRecurringExpenses(self, user_id: int) -> list[dict]:
         return self.repository.getRecurringExpenses(user_id)

@@ -14,6 +14,8 @@ logger.setLevel(logging.INFO)
 class LocalRepository(IExpenseRepository):
     """SQLite-based implementation of IExpenseRepository."""
 
+    EXPENSE_COLS = "id, user_id, name, date, amount, installment, category_id, payment_method, local_id, person"
+
     def __init__(self) -> None:
         self.db_path = DATABASE
         self.createTable()
@@ -33,7 +35,14 @@ class LocalRepository(IExpenseRepository):
                     name TEXT NOT NULL,
                     date TEXT NOT NULL DEFAULT (strftime('%d-%m-%Y', 'now')),
                     amount REAL NOT NULL,
-                    installment INTEGER
+                    installment INTEGER,
+                    person TEXT
+                )"""
+            )
+            cursor.execute(
+                """CREATE TABLE IF NOT EXISTS people (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
                 )"""
             )
             cursor.execute(
@@ -76,7 +85,8 @@ class LocalRepository(IExpenseRepository):
                     payment_method TEXT,
                     day_of_month INTEGER NOT NULL,
                     last_generated TEXT,
-                    active INTEGER NOT NULL DEFAULT 1
+                    active INTEGER NOT NULL DEFAULT 1,
+                    person TEXT
                 )"""
             )
 
@@ -90,6 +100,13 @@ class LocalRepository(IExpenseRepository):
                 cursor.execute("ALTER TABLE expenses ADD COLUMN payment_method TEXT")
             if 'local_id' not in existing:
                 cursor.execute("ALTER TABLE expenses ADD COLUMN local_id INTEGER DEFAULT 0")
+            if 'person' not in existing:
+                cursor.execute("ALTER TABLE expenses ADD COLUMN person TEXT")
+
+            cursor.execute("PRAGMA table_info(recurring_expenses)")
+            rec_cols = {row[1] for row in cursor.fetchall()}
+            if 'person' not in rec_cols:
+                cursor.execute("ALTER TABLE recurring_expenses ADD COLUMN person TEXT")
 
             cursor.execute("PRAGMA table_info(categories)")
             cat_cols = {row[1] for row in cursor.fetchall()}
@@ -114,11 +131,12 @@ class LocalRepository(IExpenseRepository):
             category_id=row[6] if len(row) > 6 else None,
             payment_method=row[7] if len(row) > 7 else None,
             local_id=row[8] if len(row) > 8 else None,
+            person=row[9] if len(row) > 9 else None,
         )
 
     def get(self, id: int) -> Expenses:
         with self.connect() as cursor:
-            cursor.execute("SELECT * FROM expenses WHERE id=?", (id,))
+            cursor.execute(f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE id=?", (id,))
             expense = cursor.fetchone()
             if expense is None:
                 raise ValueError(f"Expense with id {id} does not exist")
@@ -126,12 +144,12 @@ class LocalRepository(IExpenseRepository):
 
     def getAll(self) -> list[Expenses]:
         with self.connect() as cursor:
-            cursor.execute("SELECT * FROM expenses")
+            cursor.execute(f"SELECT {self.EXPENSE_COLS} FROM expenses")
             return [self._rowToExpense(expense) for expense in cursor.fetchall()]
 
     def getByUser(self, user_id: int) -> list[Expenses]:
         with self.connect() as cursor:
-            cursor.execute("SELECT * FROM expenses WHERE user_id=?", (user_id,))
+            cursor.execute(f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id=?", (user_id,))
             return [self._rowToExpense(expense) for expense in cursor.fetchall()]
 
     def getByDateInterval(self, start_date: str, end_date: str) -> list[Expenses]:
@@ -139,7 +157,7 @@ class LocalRepository(IExpenseRepository):
             start = start_date[6:10] + '-' + start_date[3:5] + '-' + start_date[0:2]
             end = end_date[6:10] + '-' + end_date[3:5] + '-' + end_date[0:2]
             cursor.execute(
-                "SELECT * FROM expenses WHERE substr(date, 7, 4) || '-' || substr(date, 4, 2) || '-' || substr(date, 1, 2) BETWEEN ? AND ?",
+                f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE substr(date, 7, 4) || '-' || substr(date, 4, 2) || '-' || substr(date, 1, 2) BETWEEN ? AND ?",
                 (start, end),
             )
             return [self._rowToExpense(expense) for expense in cursor.fetchall()]
@@ -148,18 +166,35 @@ class LocalRepository(IExpenseRepository):
         with self.connect() as cursor:
             logger.info("Fetching expenses for user_id=%d, year=%d, month=%02d", user_id, year, month)
             cursor.execute(
-                "SELECT * FROM expenses WHERE user_id=? AND substr(date, 7, 4) || '-' || substr(date, 4, 2) = ?",
+                f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id=? AND substr(date, 7, 4) || '-' || substr(date, 4, 2) = ?",
                 (user_id, f"{year}-{month:02}"),
+            )
+            return [self._rowToExpense(expense) for expense in cursor.fetchall()]
+
+    def getByPersonAndMonth(self, person: str, year: int, month: int) -> list[Expenses]:
+        with self.connect() as cursor:
+            cursor.execute(
+                f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE COALESCE(person, 'Não informado')=? "
+                "AND substr(date, 7, 4) || '-' || substr(date, 4, 2) = ?",
+                (person, f"{year}-{month:02}"),
+            )
+            return [self._rowToExpense(expense) for expense in cursor.fetchall()]
+
+    def getByPerson(self, person: str) -> list[Expenses]:
+        with self.connect() as cursor:
+            cursor.execute(
+                f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE COALESCE(person, 'Não informado')=? ORDER BY substr(date, 7, 4) DESC, substr(date, 4, 2) DESC, substr(date, 1, 2) DESC",
+                (person,),
             )
             return [self._rowToExpense(expense) for expense in cursor.fetchall()]
 
     def getByUserAndLocalId(self, user_id: int, local_id: int) -> Expenses:
         with self.connect() as cursor:
-            cursor.execute("SELECT id, user_id, local_id, name, amount, installment, date, category_id, payment_method FROM expenses WHERE user_id = ? AND local_id = ?", (user_id, local_id))
+            cursor.execute("SELECT id, user_id, local_id, name, amount, installment, date, category_id, payment_method, person FROM expenses WHERE user_id = ? AND local_id = ?", (user_id, local_id))
             row = cursor.fetchone()
             if row is None:
                 raise ValueError(f"Expense with user_id={user_id} and local_id={local_id} does not exist")
-            return Expenses(id=row[0], user_id=row[1], local_id=row[2], name=row[3], amount=row[4], installment=row[5], date=row[6], category_id=row[7], payment_method=row[8])
+            return Expenses(id=row[0], user_id=row[1], local_id=row[2], name=row[3], amount=row[4], installment=row[5], date=row[6], category_id=row[7], payment_method=row[8], person=row[9])
 
     def getTotalByMonth(self, user_id: int, year: int, month: int) -> float:
         with self.connect() as cursor:
@@ -174,10 +209,27 @@ class LocalRepository(IExpenseRepository):
     def searchByName(self, user_id: int, query: str) -> list[Expenses]:
         with self.connect() as cursor:
             cursor.execute(
-                "SELECT * FROM expenses WHERE user_id=? AND name LIKE ? ORDER BY substr(date, 7, 4) DESC, substr(date, 4, 2) DESC, substr(date, 1, 2) DESC",
+                f"SELECT {self.EXPENSE_COLS} FROM expenses WHERE user_id=? AND name LIKE ? ORDER BY substr(date, 7, 4) DESC, substr(date, 4, 2) DESC, substr(date, 1, 2) DESC",
                 (user_id, f"%{query}%"),
             )
             return [self._rowToExpense(expense) for expense in cursor.fetchall()]
+
+    # --- People ---
+
+    def addPerson(self, name: str) -> int:
+        with self.connect() as cursor:
+            cursor.execute("INSERT OR IGNORE INTO people (name) VALUES (?)", (name,))
+            cursor.execute("SELECT id FROM people WHERE name = ?", (name,))
+            return cursor.fetchone()[0]
+
+    def getPeople(self) -> list[tuple]:
+        with self.connect() as cursor:
+            cursor.execute("SELECT id, name FROM people ORDER BY name")
+            return cursor.fetchall()
+
+    def deletePerson(self, person_id: int) -> None:
+        with self.connect() as cursor:
+            cursor.execute("DELETE FROM people WHERE id = ?", (person_id,))
 
     def add(self, **kwargs: object) -> None:
         required = {"name", "amount", "installment", "user_id"}
@@ -191,26 +243,27 @@ class LocalRepository(IExpenseRepository):
         date = kwargs.get("date")
         category_id = kwargs.get("category_id")
         payment_method = kwargs.get("payment_method")
+        person = kwargs.get("person")
 
         logger.info(
-            "DB INSERT: name=%s, amount=%s, installment=%s, user_id=%s, date=%s, category_id=%s, payment_method=%s",
-            name, amount, installment, user_id, date or "DEFAULT", category_id, payment_method,
+            "DB INSERT: name=%s, amount=%s, installment=%s, user_id=%s, date=%s, category_id=%s, payment_method=%s, person=%s",
+            name, amount, installment, user_id, date or "DEFAULT", category_id, payment_method, person,
         )
         with self.connect() as cursor:
             if date:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, date, category_id, payment_method),
+                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method, person) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, date, category_id, payment_method, person),
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method) VALUES (?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, category_id, payment_method),
+                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method, person) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, category_id, payment_method, person),
                 )
         logger.info("DB INSERT completed")
 
     def update(self, id: int, **kwargs: object) -> None:
-        allowed = {"name", "amount", "installment", "date", "category_id", "payment_method"}
+        allowed = {"name", "amount", "installment", "date", "category_id", "payment_method", "person"}
         update_fields = {k: v for k, v in kwargs.items() if k in allowed}
 
         if not update_fields:
@@ -345,20 +398,20 @@ class LocalRepository(IExpenseRepository):
     def addRecurringExpense(
         self, user_id: int, name: str, amount: float,
         category_id: int | None, payment_method: str | None,
-        day_of_month: int,
+        day_of_month: int, person: str | None = None,
     ) -> int:
         with self.connect() as cursor:
             cursor.execute(
-                """INSERT INTO recurring_expenses (user_id, name, amount, category_id, payment_method, day_of_month)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (user_id, name, amount, category_id, payment_method, day_of_month),
+                """INSERT INTO recurring_expenses (user_id, name, amount, category_id, payment_method, day_of_month, person)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (user_id, name, amount, category_id, payment_method, day_of_month, person),
             )
             return cursor.lastrowid
 
     def getRecurringExpenses(self, user_id: int) -> list[dict]:
         with self.connect() as cursor:
             cursor.execute(
-                """SELECT id, name, amount, category_id, payment_method, day_of_month, last_generated, active
+                """SELECT id, name, amount, category_id, payment_method, day_of_month, last_generated, active, person
                    FROM recurring_expenses WHERE user_id=? ORDER BY name""",
                 (user_id,),
             )
@@ -373,13 +426,14 @@ class LocalRepository(IExpenseRepository):
                     "day_of_month": row[5],
                     "last_generated": row[6],
                     "active": bool(row[7]),
+                    "person": row[8],
                 })
             return results
 
     def getDueRecurringExpenses(self) -> list[dict]:
         with self.connect() as cursor:
             cursor.execute(
-                """SELECT id, user_id, name, amount, category_id, payment_method, day_of_month, last_generated
+                """SELECT id, user_id, name, amount, category_id, payment_method, day_of_month, last_generated, person
                    FROM recurring_expenses WHERE active=1""",
             )
             from datetime import datetime
@@ -398,6 +452,7 @@ class LocalRepository(IExpenseRepository):
                         "payment_method": row[5],
                         "day_of_month": row[6],
                         "last_generated": row[7],
+                        "person": row[8],
                     })
             return results
 

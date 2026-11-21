@@ -3,7 +3,7 @@ Report generation module for financial expenses.
 Provides monthly summaries, quick reports, and expense analysis.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Dict
 from datetime import datetime
 from Database import Expenses, IExpenseRepository
@@ -30,6 +30,7 @@ class MonthlySummary:
     expenses_with_installments: List[ExpenseDetailWithInstallment]  # Enhanced with installment info
     top_expenses: List[tuple]  # List of (name, amount) tuples
     categories_by_total: List[tuple]  # List of (category_name, total_amount) sorted desc
+    person_totals: List[tuple] = field(default_factory=list)  # (person_name, total_amount)
 
 
 @dataclass
@@ -89,25 +90,19 @@ class ReportGenerator:
 
         return monthly_amount, current_installment, expense.installment
 
-    def getMonthlySummary(self, user_id: int, year: int, month: int) -> MonthlySummary:
-        """
-        Generate a comprehensive monthly summary for a user.
+    def _getCategoryNames(self, expenses: List[Expenses]) -> Dict:
+        """Resolve category names for every user represented in the expense list."""
+        categories: Dict = {}
+        for user_id in {e.user_id for e in expenses}:
+            categories.update(dict(self.repository.getAllCategories(user_id)))
+        categories[None] = "Sem categoria"
+        return categories
 
-        Args:
-            user_id: User ID
-            year: Year (YYYY format)
-            month: Month (1-12)
-
-        Returns:
-            MonthlySummary object with detailed expense information
-        """
-        expenses = self.repository.getByUserAndMonth(user_id, year, month)
-        total_amount = self.repository.getTotalByMonth(user_id, year, month)
-
-        # Calculate installment details for each expense
+    def _buildSummary(self, expenses: List[Expenses], year: int, month: int) -> MonthlySummary:
+        """Build a MonthlySummary from an already-filtered expense list."""
         expenses_with_installments = []
         pro_rata_total = 0.0
-        
+
         for expense in expenses:
             monthly_amount, current_installment, total_installments = self._calculateInstallmentInfo(
                 expense, year, month
@@ -122,22 +117,28 @@ class ReportGenerator:
             )
             pro_rata_total += monthly_amount
 
-        # Get top 5 expenses by pro-rata amount
         top_expenses = sorted(
             [(detail.expense.name, detail.monthly_amount) for detail in expenses_with_installments],
             key=lambda x: x[1],
             reverse=True
         )[:5]
 
-        # Aggregate by category
-        categories = dict(self.repository.getAllCategories(user_id))
-        categories[None] = "Sem categoria"
+        categories = self._getCategoryNames(expenses)
         cat_totals: dict = {}
+        person_totals_dict: dict = {}
         for detail in expenses_with_installments:
             key = detail.expense.category_id or None
             cat_totals[key] = cat_totals.get(key, 0.0) + detail.monthly_amount
+            person = detail.expense.person or "Não informado"
+            person_totals_dict[person] = person_totals_dict.get(person, 0.0) + detail.monthly_amount
+
         categories_by_total = sorted(
             [(categories[k], v) for k, v in cat_totals.items()],
+            key=lambda x: x[1],
+            reverse=True,
+        )
+        person_totals = sorted(
+            person_totals_dict.items(),
             key=lambda x: x[1],
             reverse=True,
         )
@@ -151,7 +152,38 @@ class ReportGenerator:
             expenses_with_installments=expenses_with_installments,
             top_expenses=top_expenses,
             categories_by_total=categories_by_total,
+            person_totals=person_totals,
         )
+
+    def getMonthlySummary(self, user_id: int, year: int, month: int) -> MonthlySummary:
+        """
+        Generate a comprehensive monthly summary for a user.
+
+        Args:
+            user_id: User ID
+            year: Year (YYYY format)
+            month: Month (1-12)
+
+        Returns:
+            MonthlySummary object with detailed expense information
+        """
+        expenses = self.repository.getByUserAndMonth(user_id, year, month)
+        return self._buildSummary(expenses, year, month)
+
+    def getPersonMonthlySummary(self, person: str, year: int, month: int) -> MonthlySummary:
+        """
+        Generate a monthly summary for one person, across all bot users (family mode).
+
+        Args:
+            person: Person name ("Não informado" for expenses without attribution)
+            year: Year (YYYY format)
+            month: Month (1-12)
+
+        Returns:
+            MonthlySummary object for that person
+        """
+        expenses = self.repository.getByPersonAndMonth(person, year, month)
+        return self._buildSummary(expenses, year, month)
 
     def getQuickReport(self, user_id: int) -> QuickReport:
         """
@@ -227,11 +259,18 @@ class ReportGenerator:
         Returns:
             Formatted string representation
         """
-        from Messages import MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT, MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES
+        from Messages import MONTHLY_SUMMARY_HEADER, MONTHLY_SUMMARY_TOTAL, MONTHLY_SUMMARY_COUNT, MONTHLY_SUMMARY_TOP, MONTHLY_SUMMARY_CATEGORIES, MONTHLY_SUMMARY_PEOPLE, MONTHLY_SUMMARY_PERSON_LINE, PERSON_UNKNOWN
 
         text = MONTHLY_SUMMARY_HEADER.format(month_name=MONTH_NAMES[summary.month - 1], year=summary.year)
         text += MONTHLY_SUMMARY_TOTAL.format(total=summary.total_amount)
         text += MONTHLY_SUMMARY_COUNT.format(count=summary.total_expenses)
+
+        if summary.person_totals:
+            text += MONTHLY_SUMMARY_PEOPLE
+            for person, amount in summary.person_totals:
+                text += MONTHLY_SUMMARY_PERSON_LINE.format(
+                    person=person or PERSON_UNKNOWN, amount=amount
+                )
 
         if summary.expenses_with_installments:
             text += f"\n{MONTHLY_SUMMARY_TOP}"
@@ -244,6 +283,42 @@ class ReportGenerator:
             text += MONTHLY_SUMMARY_CATEGORIES
             for name, amount in summary.categories_by_total:
                 text += f"• {name}: R${amount:,.2f}\n"
+
+        return text
+
+    def formatPersonSummary(self, summary: MonthlySummary, person: str, previous: MonthlySummary = None) -> str:
+        """Format a per-person monthly report as readable text."""
+        from Messages import (
+            PERSON_REPORT_HEADER, PERSON_REPORT_TOTAL, PERSON_REPORT_COUNT,
+            PERSON_REPORT_PREVIOUS, PERSON_REPORT_ITEMS, PERSON_REPORT_ITEM,
+            PERSON_REPORT_EMPTY, PERSON_REPORT_MORE,
+        )
+
+        month_name = MONTH_NAMES[summary.month - 1]
+        text = PERSON_REPORT_HEADER.format(person=person, month_name=month_name, year=summary.year)
+
+        if summary.total_expenses == 0:
+            text += PERSON_REPORT_EMPTY.format(person=person, month_name=month_name, year=summary.year)
+            return text
+
+        text += PERSON_REPORT_TOTAL.format(total=summary.total_amount)
+        text += PERSON_REPORT_COUNT.format(count=summary.total_expenses)
+        if previous is not None:
+            text += PERSON_REPORT_PREVIOUS.format(total=previous.total_amount)
+
+        text += "\n" + PERSON_REPORT_ITEMS
+        details = summary.expenses_with_installments
+        shown = details[:30]
+        for detail in shown:
+            text += PERSON_REPORT_ITEM.format(
+                name=detail.expense.name,
+                monthly_amount=detail.monthly_amount,
+                date=detail.expense.date,
+                current=detail.current_installment,
+                total=detail.total_installments,
+            )
+        if len(details) > len(shown):
+            text += PERSON_REPORT_MORE.format(count=len(details) - len(shown))
 
         return text
 
@@ -315,7 +390,8 @@ class ReportGenerator:
             text += f"• [#{expense.local_id}] {expense.name}\n"
             text += f"  💵 R${float(expense.amount):,.2f} | "
             text += f"📅 {expense.date} | "
-            text += f"📦 {expense.installment}x\n"
+            text += f"📦 {expense.installment}x | "
+            text += f"👤 {expense.person or 'Não informado'}\n"
 
         return text
 

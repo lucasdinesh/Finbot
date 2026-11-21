@@ -8,6 +8,7 @@ from Messages import (
     NO_RECURRING, RECURRING_DELETED, RECURRING_SELECT_DELETE,
     ADD_PAYMENT_PROMPT, PAYMENT_PIX, PAYMENT_DINHEIRO, PAYMENT_CREDITO,
     ADD_CATEGORY_PROMPT, CATEGORY_OTHER, ADD_CATEGORY_CUSTOM_PROMPT,
+    ADD_PERSON_PROMPT, ADD_PERSON_NEW, ADD_PERSON_NAME_PROMPT, PERSON_INVALID,
     VALUE_INVALID, VALUE_MUST_BE_POSITIVE, NAME_EMPTY, NAME_TOO_LONG,
 )
 from utils.Validators import ExpenseValidator
@@ -76,8 +77,75 @@ class RecurringHandler(BaseHandler):
         self.bot.edit_message_reply_markup(
             call.message.chat.id, call.message.message_id, reply_markup=None
         )
-        self._askCategory(call.message.chat.id, call.from_user.id)
+        self._askPerson(call.message.chat.id, call.from_user.id)
         self.bot.answer_callback_query(call.id)
+
+    def _askPerson(self, chat_id: int, user_id: int) -> None:
+        """Ask who owns the recurring expense."""
+        people = self.expense_service.getPeople()
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        for person_id, person_name in people:
+            keyboard.add(
+                types.InlineKeyboardButton(person_name, callback_data=f"RPERSON_SEL_{person_id}")
+            )
+        keyboard.add(types.InlineKeyboardButton(ADD_PERSON_NEW, callback_data="RPERSON_NEW"))
+        self.state.updateUserState(user_id, "rec_person", None)
+        self.bot.clear_step_handler_by_chat_id(chat_id)
+        msg = self.bot.send_message(chat_id, ADD_PERSON_PROMPT, reply_markup=keyboard)
+        self.registerNextHandler(msg, self._handle_unexpected_rec_person_text, chat_id, user_id)
+
+    def _handleUnexpectedRecPersonText(self, message, chat_id, user_id):
+        text = self._getText(message)
+        if self.isCancelCommand(text):
+            self.state.clearUserState(user_id)
+            return self.handleCancel(chat_id)
+        self.sendError(message.chat.id, "❌ Use os botões para selecionar a pessoa.")
+        self._askPerson(chat_id, user_id)
+
+    def handlePersonCallback(self, call) -> None:
+        """Handle recurring expense person selection."""
+        user_id = call.from_user.id
+        chat_id = call.message.chat.id
+
+        if call.data == "RPERSON_NEW":
+            self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            msg = self.bot.send_message(chat_id, ADD_PERSON_NAME_PROMPT)
+            self.registerNextHandler(msg, self.process_new_person)
+            self.bot.answer_callback_query(call.id)
+            return
+
+        try:
+            person_id = int(call.data.replace("RPERSON_SEL_", ""))
+        except ValueError:
+            self.bot.answer_callback_query(call.id)
+            return
+
+        person_name = dict(self.expense_service.getPeople()).get(person_id)
+        if person_name:
+            self.state.updateUserState(user_id, "rec_person", person_name)
+            self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            self._askCategory(chat_id, user_id)
+        self.bot.answer_callback_query(call.id)
+
+    def processNewPerson(self, message) -> None:
+        """Create a person and continue the recurring expense flow."""
+        name = self._getText(message)
+        chat_id = message.chat.id
+        user_id = message.from_user.id
+
+        if self.isCancelCommand(name):
+            self.state.clearUserState(user_id)
+            return self.handleCancel(chat_id)
+
+        try:
+            self.expense_service.addPerson(name)
+        except ValueError:
+            self.sendError(chat_id, PERSON_INVALID)
+            self.registerNextHandler(message, self.process_new_person)
+            return
+
+        self.state.updateUserState(user_id, "rec_person", name.strip())
+        self._askCategory(chat_id, user_id)
 
     def _askCategory(self, chat_id: int, user_id: int) -> None:
         categories = self.expense_service.getCategories(user_id)
@@ -163,8 +231,14 @@ class RecurringHandler(BaseHandler):
         amount = float(user_state.get("rec_amount", 0))
         payment = user_state.get("rec_payment")
         cat_id = user_state.get("rec_category_id")
+        person = user_state.get("rec_person")
 
-        self.expense_service.addRecurringExpense(user_id, name, amount, cat_id, payment, day)
+        if not person:
+            self.sendError(chat_id, "❌ Selecione quem é responsável pela despesa recorrente.")
+            self._askPerson(chat_id, user_id)
+            return
+
+        self.expense_service.addRecurringExpense(user_id, name, amount, cat_id, payment, day, person)
         self.state.clearUserState(user_id)
         self.sendSuccess(chat_id, RECURRING_ADD_SUCCESS.format(name=name, day=day))
 
@@ -182,6 +256,7 @@ class RecurringHandler(BaseHandler):
                 amount=r["amount"],
                 day=r["day_of_month"],
                 payment=pm,
+                person=r.get("person") or "Não informado",
             )
         self.sendInfo(message.chat.id, text)
 

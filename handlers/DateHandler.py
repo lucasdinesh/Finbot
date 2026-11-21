@@ -186,7 +186,8 @@ class DateHandler(BaseHandler):
                         name=expense.name,
                         amount=float(expense.amount),
                         date=expense.date,
-                        installment=expense.installment
+                        installment=expense.installment,
+                        person=expense.person or "Não informado",
                     )
                 result_msg += DATE_RANGE_TOTAL.format(total=total)
                 
