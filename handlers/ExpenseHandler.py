@@ -171,6 +171,7 @@ class ExpenseHandler(BaseHandler):
         installment = int(call.data.split("_")[1])
         self.state.updateUserState(user_id, "installment", str(installment))
         self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+        self.bot.clear_step_handler_by_chat_id(chat_id)
         self._askMember(chat_id, user_id)
         self.bot.answer_callback_query(call.id)
 
@@ -200,6 +201,7 @@ class ExpenseHandler(BaseHandler):
         self.state.updateUserState(user_id, "member_id", None)
 
         if not members:
+            self.bot.clear_step_handler_by_chat_id(chat_id)
             msg = self.bot.send_message(chat_id, MEMBER_NEW_PROMPT)
             self.registerNextHandler(msg, self.processMemberName)
             return
@@ -233,6 +235,7 @@ class ExpenseHandler(BaseHandler):
 
         if call.data == "EXP_MEMBER_NEW":
             self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
+            self.bot.clear_step_handler_by_chat_id(chat_id)
             msg = self.bot.send_message(chat_id, MEMBER_NEW_PROMPT)
             self.registerNextHandler(msg, self.processMemberName)
             self.bot.answer_callback_query(call.id)
@@ -315,6 +318,7 @@ class ExpenseHandler(BaseHandler):
         """Handle category selection via inline button."""
         user_id = call.from_user.id
         chat_id = call.message.chat.id
+        self.bot.clear_step_handler_by_chat_id(chat_id)
 
         if call.data == "CATEGORY_OTHER":
             self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
@@ -359,6 +363,7 @@ class ExpenseHandler(BaseHandler):
 
     def _saveExpense(self, chat_id: int, user_id: int) -> None:
         """Save expense and clean up state."""
+        self.bot.clear_step_handler_by_chat_id(chat_id)
         user_state = self.state.getUserState(user_id)
         valor_despesa = float(user_state.get("valor_despesa", 0))
         name_despesa = user_state.get("name_despesa", "")
@@ -596,6 +601,7 @@ class ExpenseHandler(BaseHandler):
         user_id = call.from_user.id
         chat_id = call.message.chat.id
         field = call.data  # e.g. "EDIT_VALUE"
+        self.bot.clear_step_handler_by_chat_id(chat_id)
 
         if field.startswith("EDIT_MEMBER_"):
             self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
@@ -636,6 +642,7 @@ class ExpenseHandler(BaseHandler):
             if field == "EDIT_CAT_OTHER":
                 self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
                 self.state.updateUserState(user_id, "edit_field", "EDIT_CATEGORY")
+                self.bot.clear_step_handler_by_chat_id(chat_id)
                 msg = self.bot.send_message(chat_id, ADD_CATEGORY_CUSTOM_PROMPT)
                 self.registerNextHandler(msg, self.processEditValue)
                 self.bot.answer_callback_query(call.id)
@@ -657,6 +664,7 @@ class ExpenseHandler(BaseHandler):
             if field == "EDIT_INST_OTHER":
                 self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
                 self.state.updateUserState(user_id, "edit_field", "EDIT_INSTALLMENTS")
+                self.bot.clear_step_handler_by_chat_id(chat_id)
                 msg = self.bot.send_message(chat_id, INSTALLMENTS_PROMPT_MORE)
                 self.registerNextHandler(msg, self.processEditValue)
                 self.bot.answer_callback_query(call.id)
@@ -815,6 +823,7 @@ class ExpenseHandler(BaseHandler):
 
     def _askEditInstallments(self, chat_id: int, user_id: int) -> None:
         """Show installment inline buttons (1-12) during edit, with text fallback."""
+        self.bot.clear_step_handler_by_chat_id(chat_id)
         keyboard = types.InlineKeyboardMarkup(row_width=6)
         keyboard.add(*[
             types.InlineKeyboardButton(str(i), callback_data=f"EDIT_INST_{i}")
