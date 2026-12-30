@@ -102,6 +102,29 @@ class LocalRepository(IExpenseRepository):
             if 'member_id' not in existing:
                 cursor.execute("ALTER TABLE expenses ADD COLUMN member_id INTEGER")
 
+            # Backfill per-user local_id for older rows created with the default 0
+            cursor.execute(
+                "SELECT id, user_id FROM expenses WHERE local_id IS NULL OR local_id = 0 ORDER BY user_id, id"
+            )
+            rows = cursor.fetchall()
+            next_ids: dict[int, int] = {}
+            for expense_id, user_id in rows:
+                if user_id not in next_ids:
+                    cursor.execute(
+                        "SELECT COALESCE(MAX(local_id), 0) FROM expenses WHERE user_id = ?",
+                        (user_id,),
+                    )
+                    next_ids[user_id] = cursor.fetchone()[0] + 1
+                cursor.execute(
+                    "UPDATE expenses SET local_id = ? WHERE id = ?",
+                    (next_ids[user_id], expense_id),
+                )
+                next_ids[user_id] += 1
+
+            cursor.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_user_local_id ON expenses(user_id, local_id)"
+            )
+
             cursor.execute("PRAGMA table_info(recurring_expenses)")
             rec_cols = {row[1] for row in cursor.fetchall()}
             if 'member_id' not in rec_cols:
@@ -215,15 +238,20 @@ class LocalRepository(IExpenseRepository):
             name, amount, installment, user_id, date or "DEFAULT", category_id, payment_method, member_id,
         )
         with self.connect() as cursor:
+            cursor.execute(
+                "SELECT COALESCE(MAX(local_id), 0) + 1 FROM expenses WHERE user_id = ?",
+                (user_id,),
+            )
+            next_local_id = cursor.fetchone()[0]
             if date:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method, member_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, date, category_id, payment_method, member_id),
+                    "INSERT INTO expenses (name, amount, installment, user_id, date, category_id, payment_method, member_id, local_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, date, category_id, payment_method, member_id, next_local_id),
                 )
             else:
                 cursor.execute(
-                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method, member_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (name, amount, installment, user_id, category_id, payment_method, member_id),
+                    "INSERT INTO expenses (name, amount, installment, user_id, category_id, payment_method, member_id, local_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, amount, installment, user_id, category_id, payment_method, member_id, next_local_id),
                 )
         logger.info("DB INSERT completed")
 
