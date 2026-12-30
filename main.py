@@ -352,6 +352,15 @@ def handleInstallmentCallback(call):
         logging.getLogger("financialbot").error("handleInstallmentCallback crashed", exc_info=True)
 
 
+@bot.callback_query_handler(func=lambda call: call.data.startswith('EXP_MEMBER_'))
+def handleExpenseMemberCallback(call):
+    """Handle member selection during the add-expense flow."""
+    try:
+        expense_handler.handleMemberCallback(call)
+    except Exception:
+        logging.getLogger("financialbot").error("handleExpenseMemberCallback crashed", exc_info=True)
+
+
 @bot.callback_query_handler(func=lambda call: call.data.startswith('CATEGORY'))
 def handleCategoryCallback(call):
     """Handle category selection."""

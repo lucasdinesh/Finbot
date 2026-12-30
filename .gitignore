@@ -4,6 +4,7 @@ __pycache__/
 *.jpg
 *.png
 finance.db
+data/
 .env
 ocr_metrics/
 ocr-analysis/
