@@ -4,5 +4,7 @@ services:
     container_name: financial-bot
     env_file: .env
     restart: unless-stopped
+    environment:
+      DATABASE_LOCAL_PATH: /app/data/finance.db
     volumes:
-      - ./finance.db:/app/finance.db
+      - ./data:/app/data

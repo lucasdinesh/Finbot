@@ -177,14 +177,18 @@ class RecurringHandler(BaseHandler):
             self.sendInfo(message.chat.id, NO_RECURRING)
             return
 
+        member_names = self.expense_service.getMemberNames(message.from_user.id)
         text = RECURRING_HEADER
         for r in items:
             pm = r["payment_method"] or "-"
+            member_name = member_names.get(r.get("member_id"))
+            member_line = f" | 👤 {member_name}" if member_name else ""
             text += RECURRING_FORMAT.format(
                 name=r["name"],
                 amount=r["amount"],
                 day=r["day_of_month"],
                 payment=pm,
+                member_line=member_line,
             )
         self.sendInfo(message.chat.id, text)
 
