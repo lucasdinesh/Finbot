@@ -57,7 +57,7 @@ class ExpenseHandler(BaseHandler):
     def handleAddCommand(self, message) -> None:
         """Handle /add command - start of expense creation flow."""
         self.sendInfo(message.chat.id, ADD_VALUE_PROMPT)
-        self.registerNextHandler(message, self.process_value)
+        self.registerNextHandler(message, self.processValue)
 
     def processValue(self, message) -> None:
         """Step 2: Validate and process expense value."""
@@ -69,12 +69,12 @@ class ExpenseHandler(BaseHandler):
         is_valid, value, error_key = self.validator.validateValue(valor_str)
         if not is_valid:
             self.sendError(message.chat.id, ERROR_MESSAGES.get(error_key, "Invalid input"))
-            self.registerNextHandler(message, self.process_value)
+            self.registerNextHandler(message, self.processValue)
             return
 
         self.state.updateUserState(message.from_user.id, "valor_despesa", str(value))
         self.sendInfo(message.chat.id, ADD_NAME_PROMPT)
-        self.registerNextHandler(message, self.process_name)
+        self.registerNextHandler(message, self.processName)
 
     def processName(self, message) -> None:
         """Step 3: Validate and process expense name."""
@@ -86,14 +86,14 @@ class ExpenseHandler(BaseHandler):
         is_valid, error_key = self.validator.validateName(name)
         if not is_valid:
             self.sendError(message.chat.id, ERROR_MESSAGES.get(error_key, "Invalid input"))
-            self.registerNextHandler(message, self.process_name)
+            self.registerNextHandler(message, self.processName)
             return
 
         self.state.updateUserState(message.from_user.id, "name_despesa", name)
         from datetime import datetime
         hoje = datetime.now().strftime("%d-%m-%Y")
         self.sendInfo(message.chat.id, f"Qual a data da despesa? (DD-MM-YYYY) - hoje ({hoje})")
-        self.registerNextHandler(message, self.process_date)
+        self.registerNextHandler(message, self.processDate)
 
     def processDate(self, message) -> None:
         """Step 4: Validate date, then ask payment method."""
@@ -109,13 +109,13 @@ class ExpenseHandler(BaseHandler):
             date_pattern = re.compile(r'^\d{2}-\d{2}-\d{4}$')
             if not date_pattern.match(date_str):
                 self.sendError(message.chat.id, ADD_DATE_INVALID)
-                self.registerNextHandler(message, self.process_date)
+                self.registerNextHandler(message, self.processDate)
                 return
 
         selected = datetime.strptime(date_str, "%d-%m-%Y")
         if selected.date() > datetime.now().date():
             self.sendError(message.chat.id, "❌ Data no futuro não permitida! Escolha uma data até hoje.")
-            self.registerNextHandler(message, self.process_date)
+            self.registerNextHandler(message, self.processDate)
             return
 
         self.state.updateUserState(message.from_user.id, "date_despesa", date_str)
@@ -162,7 +162,7 @@ class ExpenseHandler(BaseHandler):
         ])
         self.bot.send_message(chat_id, ADD_INSTALLMENTS_PROMPT, reply_markup=keyboard)
         msg = self.bot.send_message(chat_id, INSTALLMENTS_PROMPT_MORE)
-        self.registerNextHandler(msg, self.process_installments)
+        self.registerNextHandler(msg, self.processInstallments)
 
     def handleInstallmentCallback(self, call) -> None:
         """Handle installment button selection in expense flow."""
@@ -216,7 +216,7 @@ class ExpenseHandler(BaseHandler):
         self.state.updateUserState(user_id, "member_options", members)
         self.bot.clear_step_handler_by_chat_id(chat_id)
         msg = self.bot.send_message(chat_id, MEMBER_SELECT_PROMPT, reply_markup=keyboard)
-        self.registerNextHandler(msg, self._handle_unexpected_member_text, chat_id, user_id)
+        self.registerNextHandler(msg, self._handleUnexpectedMemberText, chat_id, user_id)
 
     def _handleUnexpectedMemberText(self, message, chat_id: int, user_id: int) -> None:
         text = self._getText(message)
@@ -302,7 +302,7 @@ class ExpenseHandler(BaseHandler):
         self.state.updateUserState(user_id, "categories_data", categories)
         self.bot.clear_step_handler_by_chat_id(chat_id)
         msg = self.bot.send_message(chat_id, ADD_CATEGORY_PROMPT, reply_markup=keyboard)
-        self.registerNextHandler(msg, self._handle_unexpected_category_text, chat_id, user_id)
+        self.registerNextHandler(msg, self._handleUnexpectedCategoryText, chat_id, user_id)
 
     def _handleUnexpectedCategoryText(self, message, chat_id, user_id):
         text = self._getText(message)
@@ -319,7 +319,7 @@ class ExpenseHandler(BaseHandler):
         if call.data == "CATEGORY_OTHER":
             self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
             msg = self.bot.send_message(chat_id, ADD_CATEGORY_CUSTOM_PROMPT)
-            self.registerNextHandler(msg, self.process_custom_category)
+            self.registerNextHandler(msg, self.processCustomCategory)
             self.bot.answer_callback_query(call.id)
             return
 
@@ -341,12 +341,12 @@ class ExpenseHandler(BaseHandler):
 
         if not name:
             self.sendError(chat_id, NAME_EMPTY)
-            self.registerNextHandler(message, self.process_custom_category)
+            self.registerNextHandler(message, self.processCustomCategory)
             return
 
         if len(name) > 50:
             self.sendError(chat_id, NAME_TOO_LONG)
-            self.registerNextHandler(message, self.process_custom_category)
+            self.registerNextHandler(message, self.processCustomCategory)
             return
 
         category_id = self.expense_service.createCategory(name, user_id)
@@ -420,7 +420,7 @@ class ExpenseHandler(BaseHandler):
     def handleDeleteCommand(self, message) -> None:
         """Handle /delete command - start of expense deletion flow."""
         self.sendInfo(message.chat.id, DELETE_PROMPT)
-        self.registerNextHandler(message, self.process_delete_id)
+        self.registerNextHandler(message, self.processDeleteId)
 
     def processDeleteId(self, message) -> None:
         """Step 1: Get and validate expense ID for deletion."""
@@ -433,11 +433,11 @@ class ExpenseHandler(BaseHandler):
             local_id = int(expense_id_str)
             if local_id <= 0:
                 self.sendError(message.chat.id, DELETE_ID_INVALID)
-                self.registerNextHandler(message, self.process_delete_id)
+                self.registerNextHandler(message, self.processDeleteId)
                 return
         except ValueError:
             self.sendError(message.chat.id, DELETE_ID_INVALID)
-            self.registerNextHandler(message, self.process_delete_id)
+            self.registerNextHandler(message, self.processDeleteId)
             return
 
         try:
@@ -446,11 +446,11 @@ class ExpenseHandler(BaseHandler):
             )
             if not expense:
                 self.sendError(message.chat.id, DELETE_NOT_FOUND.format(id=local_id))
-                self.registerNextHandler(message, self.process_delete_id)
+                self.registerNextHandler(message, self.processDeleteId)
                 return
         except Exception:
             self.sendError(message.chat.id, DELETE_NOT_FOUND.format(id=local_id))
-            self.registerNextHandler(message, self.process_delete_id)
+            self.registerNextHandler(message, self.processDeleteId)
             return
 
         self.state.updateUserState(message.from_user.id, "delete_expense_id", expense.id)
@@ -462,7 +462,7 @@ class ExpenseHandler(BaseHandler):
             installments=expense.installment
         )
         self.sendInfo(message.chat.id, confirm_msg)
-        self.registerNextHandler(message, self.process_delete_confirmation)
+        self.registerNextHandler(message, self.processDeleteConfirmation)
 
     def processDeleteConfirmation(self, message) -> None:
         """Step 2: Process deletion confirmation."""
@@ -488,7 +488,7 @@ class ExpenseHandler(BaseHandler):
             self.state.clearUserState(message.from_user.id)
         else:
             self.sendError(message.chat.id, "❌ Resposta inválida. Por favor, responda 'sim' ou 'não'.")
-            self.registerNextHandler(message, self.process_delete_confirmation)
+            self.registerNextHandler(message, self.processDeleteConfirmation)
 
     # ------------------------------------------------------------------
     # /search flow
@@ -497,7 +497,7 @@ class ExpenseHandler(BaseHandler):
     def handleSearchCommand(self, message) -> None:
         """Handle /search command."""
         self.sendInfo(message.chat.id, SEARCH_PROMPT)
-        self.registerNextHandler(message, self.process_search_query)
+        self.registerNextHandler(message, self.processSearchQuery)
 
     def processSearchQuery(self, message) -> None:
         """Search expenses by name and show results."""
@@ -510,7 +510,7 @@ class ExpenseHandler(BaseHandler):
 
         if not query:
             self.sendError(chat_id, "❌ Digite um nome para buscar.")
-            self.registerNextHandler(message, self.process_search_query)
+            self.registerNextHandler(message, self.processSearchQuery)
             return
 
         results = self.expense_service.searchExpensesByName(user_id, query)
@@ -541,7 +541,7 @@ class ExpenseHandler(BaseHandler):
     def handleEditCommand(self, message) -> None:
         """Handle /edit command."""
         self.sendInfo(message.chat.id, EDIT_PROMPT)
-        self.registerNextHandler(message, self.process_edit_id)
+        self.registerNextHandler(message, self.processEditId)
 
     def processEditId(self, message) -> None:
         """Get expense ID to edit."""
@@ -554,11 +554,11 @@ class ExpenseHandler(BaseHandler):
             local_id = int(expense_id_str)
             if local_id <= 0:
                 self.sendError(message.chat.id, "❌ ID inválido!")
-                self.registerNextHandler(message, self.process_edit_id)
+                self.registerNextHandler(message, self.processEditId)
                 return
         except ValueError:
             self.sendError(message.chat.id, "❌ ID inválido!")
-            self.registerNextHandler(message, self.process_edit_id)
+            self.registerNextHandler(message, self.processEditId)
             return
 
         try:
@@ -567,11 +567,11 @@ class ExpenseHandler(BaseHandler):
             )
             if not expense:
                 self.sendError(message.chat.id, EDIT_NOT_FOUND.format(id=local_id))
-                self.registerNextHandler(message, self.process_edit_id)
+                self.registerNextHandler(message, self.processEditId)
                 return
         except Exception:
             self.sendError(message.chat.id, EDIT_NOT_FOUND.format(id=local_id))
-            self.registerNextHandler(message, self.process_edit_id)
+            self.registerNextHandler(message, self.processEditId)
             return
 
         self.state.updateUserState(message.from_user.id, "edit_expense_id", expense.id)
@@ -637,7 +637,7 @@ class ExpenseHandler(BaseHandler):
                 self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
                 self.state.updateUserState(user_id, "edit_field", "EDIT_CATEGORY")
                 msg = self.bot.send_message(chat_id, ADD_CATEGORY_CUSTOM_PROMPT)
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 self.bot.answer_callback_query(call.id)
                 return
             category_id = int(field.replace("EDIT_CAT_", ""))
@@ -658,7 +658,7 @@ class ExpenseHandler(BaseHandler):
                 self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
                 self.state.updateUserState(user_id, "edit_field", "EDIT_INSTALLMENTS")
                 msg = self.bot.send_message(chat_id, INSTALLMENTS_PROMPT_MORE)
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 self.bot.answer_callback_query(call.id)
                 return
             installment = int(field.replace("EDIT_INST_", ""))
@@ -726,7 +726,7 @@ class ExpenseHandler(BaseHandler):
                 f"✏️ Valor atual: *{current_value}*\nDigite o novo valor ou 'ok' para manter:",
                 parse_mode="Markdown",
             )
-            self.registerNextHandler(msg, self.process_edit_value)
+            self.registerNextHandler(msg, self.processEditValue)
         self.bot.answer_callback_query(call.id)
 
     def _askEditMember(self, chat_id: int, user_id: int) -> None:
@@ -803,7 +803,7 @@ class ExpenseHandler(BaseHandler):
         )
         self.bot.clear_step_handler_by_chat_id(chat_id)
         msg = self.bot.send_message(chat_id, ADD_CATEGORY_PROMPT, reply_markup=keyboard)
-        self.registerNextHandler(msg, self._handle_unexpected_edit_category_text, chat_id, user_id)
+        self.registerNextHandler(msg, self._handleUnexpectedEditCategoryText, chat_id, user_id)
 
     def _handleUnexpectedEditCategoryText(self, message, chat_id, user_id):
         text = self._getText(message)
@@ -822,7 +822,7 @@ class ExpenseHandler(BaseHandler):
         ])
         self.bot.send_message(chat_id, ADD_INSTALLMENTS_PROMPT, reply_markup=keyboard)
         msg = self.bot.send_message(chat_id, INSTALLMENTS_PROMPT_MORE)
-        self.registerNextHandler(msg, self.process_edit_value)
+        self.registerNextHandler(msg, self.processEditValue)
 
     def _saveEditPayment(self, chat_id: int, user_id: int, payment_method: str) -> None:
         """Save payment method edit and finish."""
@@ -885,7 +885,7 @@ class ExpenseHandler(BaseHandler):
             if not is_valid:
                 self.sendError(chat_id, ERROR_MESSAGES.get(err, "Valor inválido"))
                 msg = self.bot.send_message(chat_id, "✏️ Digite o novo valor:")
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 return
             update_kwargs["amount"] = val
 
@@ -894,7 +894,7 @@ class ExpenseHandler(BaseHandler):
             if not is_valid:
                 self.sendError(chat_id, ERROR_MESSAGES.get(err, "Nome inválido"))
                 msg = self.bot.send_message(chat_id, "✏️ Digite o novo nome:")
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 return
             update_kwargs["name"] = new_value
 
@@ -903,7 +903,7 @@ class ExpenseHandler(BaseHandler):
             if not date_pattern.match(new_value):
                 self.sendError(chat_id, "❌ Data inválida! Use DD-MM-YYYY.")
                 msg = self.bot.send_message(chat_id, "✏️ Digite a nova data:")
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 return
             update_kwargs["date"] = new_value
 
@@ -931,7 +931,7 @@ class ExpenseHandler(BaseHandler):
             if pm not in ("pix", "dinheiro", "credito"):
                 self.sendError(chat_id, "❌ Forma de pagamento inválida! Use: Pix, Dinheiro ou Crédito.")
                 msg = self.bot.send_message(chat_id, "✏️ Digite a forma de pagamento:")
-                self.registerNextHandler(msg, self.process_edit_value)
+                self.registerNextHandler(msg, self.processEditValue)
                 return
             update_kwargs["payment_method"] = pm
 

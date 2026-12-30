@@ -31,7 +31,7 @@ class CategoryHandler(BaseHandler):
             call.message.chat.id, call.message.message_id, reply_markup=None
         )
         msg = self.bot.send_message(call.message.chat.id, ADD_CATEGORY_CUSTOM_PROMPT)
-        self.registerNextHandler(msg, self.handle_create_category_name)
+        self.registerNextHandler(msg, self.handleCreateCategoryName)
         self.bot.answer_callback_query(call.id)
 
     def handleCreateCategoryName(self, message) -> None:
@@ -44,12 +44,12 @@ class CategoryHandler(BaseHandler):
 
         if not name:
             self.sendError(chat_id, NAME_EMPTY)
-            self.registerNextHandler(message, self.handle_create_category_name)
+            self.registerNextHandler(message, self.handleCreateCategoryName)
             return
 
         if len(name) > 50:
             self.sendError(chat_id, NAME_TOO_LONG)
-            self.registerNextHandler(message, self.handle_create_category_name)
+            self.registerNextHandler(message, self.handleCreateCategoryName)
             return
 
         self.expense_service.createCategory(name, user_id)

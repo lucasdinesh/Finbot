@@ -22,7 +22,7 @@ class GoalHandler(BaseHandler):
 
     def handleAddGoal(self, message) -> None:
         self.sendInfo(message.chat.id, GOAL_NAME_PROMPT)
-        self.registerNextHandler(message, self.process_name)
+        self.registerNextHandler(message, self.processName)
 
     def processName(self, message) -> None:
         name = message.text.strip()
@@ -30,16 +30,16 @@ class GoalHandler(BaseHandler):
             return self.handleCancel(message.chat.id)
         if not name:
             self.sendError(message.chat.id, NAME_EMPTY)
-            self.registerNextHandler(message, self.process_name)
+            self.registerNextHandler(message, self.processName)
             return
         if len(name) > 50:
             self.sendError(message.chat.id, NAME_TOO_LONG)
-            self.registerNextHandler(message, self.process_name)
+            self.registerNextHandler(message, self.processName)
             return
 
         self.state.updateUserState(message.from_user.id, "goal_name", name)
         self.sendInfo(message.chat.id, GOAL_TARGET_PROMPT)
-        self.registerNextHandler(message, self.process_target)
+        self.registerNextHandler(message, self.processTarget)
 
     def processTarget(self, message) -> None:
         val_str = message.text.strip()
@@ -49,12 +49,12 @@ class GoalHandler(BaseHandler):
         is_valid, value, err = self.validator.validateValue(val_str)
         if not is_valid:
             self.sendError(message.chat.id, VALUE_INVALID)
-            self.registerNextHandler(message, self.process_target)
+            self.registerNextHandler(message, self.processTarget)
             return
 
         self.state.updateUserState(message.from_user.id, "goal_target", str(value))
         self.sendInfo(message.chat.id, GOAL_DEADLINE_PROMPT)
-        self.registerNextHandler(message, self.process_deadline)
+        self.registerNextHandler(message, self.processDeadline)
 
     def processDeadline(self, message) -> None:
         deadline_str = message.text.strip()
@@ -69,7 +69,7 @@ class GoalHandler(BaseHandler):
             date_pattern = re.compile(r'^\d{2}-\d{2}-\d{4}$')
             if not date_pattern.match(deadline_str):
                 self.sendError(chat_id, "❌ Data inválida! Use DD-MM-YYYY ou digite 0 para não ter prazo.")
-                self.registerNextHandler(message, self.process_deadline)
+                self.registerNextHandler(message, self.processDeadline)
                 return
             deadline = deadline_str
 
@@ -134,7 +134,7 @@ class GoalHandler(BaseHandler):
             GOAL_CONTRIBUTE_PROMPT.format(name=goal_name),
             parse_mode="Markdown",
         )
-        self.registerNextHandler(msg, self.process_contribute_value)
+        self.registerNextHandler(msg, self.processContributeValue)
         self.bot.answer_callback_query(call.id)
 
     def processContributeValue(self, message) -> None:
@@ -148,7 +148,7 @@ class GoalHandler(BaseHandler):
         is_valid, value, err = self.validator.validateValue(val_str)
         if not is_valid:
             self.sendError(chat_id, VALUE_INVALID)
-            self.registerNextHandler(message, self.process_contribute_value)
+            self.registerNextHandler(message, self.processContributeValue)
             return
 
         user_state = self.state.getUserState(user_id)
