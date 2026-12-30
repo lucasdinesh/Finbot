@@ -31,7 +31,7 @@ class RecurringHandler(BaseHandler):
 
     def handleAddRecurring(self, message) -> None:
         self.sendInfo(message.chat.id, RECURRING_NAME_PROMPT)
-        self.registerNextHandler(message, self.process_name)
+        self.registerNextHandler(message, self.processName)
 
     def processName(self, message) -> None:
         name = message.text.strip()
@@ -39,16 +39,16 @@ class RecurringHandler(BaseHandler):
             return self.handleCancel(message.chat.id)
         if not name:
             self.sendError(message.chat.id, NAME_EMPTY)
-            self.registerNextHandler(message, self.process_name)
+            self.registerNextHandler(message, self.processName)
             return
         if len(name) > 50:
             self.sendError(message.chat.id, NAME_TOO_LONG)
-            self.registerNextHandler(message, self.process_name)
+            self.registerNextHandler(message, self.processName)
             return
 
         self.state.updateUserState(message.from_user.id, "rec_name", name)
         self.sendInfo(message.chat.id, RECURRING_VALUE_PROMPT)
-        self.registerNextHandler(message, self.process_value)
+        self.registerNextHandler(message, self.processValue)
 
     def processValue(self, message) -> None:
         val_str = message.text.strip()
@@ -58,7 +58,7 @@ class RecurringHandler(BaseHandler):
         is_valid, value, err = self.validator.validateValue(val_str)
         if not is_valid:
             self.sendError(message.chat.id, VALUE_INVALID)
-            self.registerNextHandler(message, self.process_value)
+            self.registerNextHandler(message, self.processValue)
             return
 
         self.state.updateUserState(message.from_user.id, "rec_amount", str(value))
@@ -93,7 +93,7 @@ class RecurringHandler(BaseHandler):
         self.state.updateUserState(user_id, "rec_cat_data", categories)
         self.bot.clear_step_handler_by_chat_id(chat_id)
         msg = self.bot.send_message(chat_id, ADD_CATEGORY_PROMPT, reply_markup=keyboard)
-        self.registerNextHandler(msg, self._handle_unexpected_rec_category_text, chat_id, user_id)
+        self.registerNextHandler(msg, self._handleUnexpectedRecCategoryText, chat_id, user_id)
 
     def _handleUnexpectedRecCategoryText(self, message, chat_id, user_id):
         text = self._getText(message)
@@ -110,7 +110,7 @@ class RecurringHandler(BaseHandler):
         if call.data == "RCAT_OTHER":
             self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
             msg = self.bot.send_message(chat_id, ADD_CATEGORY_CUSTOM_PROMPT)
-            self.registerNextHandler(msg, self.process_custom_category)
+            self.registerNextHandler(msg, self.processCustomCategory)
             self.bot.answer_callback_query(call.id)
             return
 
@@ -118,7 +118,7 @@ class RecurringHandler(BaseHandler):
         self.state.updateUserState(user_id, "rec_category_id", cat_id)
         self.bot.edit_message_reply_markup(chat_id, call.message.message_id, reply_markup=None)
         self.bot.answer_callback_query(call.id)
-        self._askMember(chat_id, user_id)
+        self._askCategory(chat_id, user_id)
 
     def processCustomCategory(self, message) -> None:
         name = message.text.strip()
@@ -129,11 +129,11 @@ class RecurringHandler(BaseHandler):
             return self.handleCancel(chat_id)
         if not name:
             self.sendError(chat_id, NAME_EMPTY)
-            self.registerNextHandler(message, self.process_custom_category)
+            self.registerNextHandler(message, self.processCustomCategory)
             return
         if len(name) > 50:
             self.sendError(chat_id, NAME_TOO_LONG)
-            self.registerNextHandler(message, self.process_custom_category)
+            self.registerNextHandler(message, self.processCustomCategory)
             return
 
         cat_id = self.expense_service.createCategory(name, user_id)
@@ -142,7 +142,7 @@ class RecurringHandler(BaseHandler):
 
     def _askDay(self, chat_id: int, user_id: int) -> None:
         msg = self.bot.send_message(chat_id, RECURRING_DAY_PROMPT)
-        self.registerNextHandler(msg, self.process_day)
+        self.registerNextHandler(msg, self.processDay)
 
     def processDay(self, message) -> None:
         day_str = message.text.strip()
@@ -158,7 +158,7 @@ class RecurringHandler(BaseHandler):
                 raise ValueError
         except ValueError:
             self.sendError(chat_id, "❌ Dia inválido! Digite um número entre 1 e 31.")
-            self.registerNextHandler(message, self.process_day)
+            self.registerNextHandler(message, self.processDay)
             return
 
         user_state = self.state.getUserState(user_id)

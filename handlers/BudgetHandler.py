@@ -47,7 +47,7 @@ class BudgetHandler(BaseHandler):
             BUDGET_SET_PROMPT.format(category=cat_name),
             parse_mode="Markdown",
         )
-        self.registerNextHandler(msg, self.process_budget_value)
+        self.registerNextHandler(msg, self.processBudgetValue)
         self.bot.answer_callback_query(call.id)
 
     def processBudgetValue(self, message) -> None:
@@ -61,7 +61,7 @@ class BudgetHandler(BaseHandler):
         is_valid, value, error_key = self.validator.validateValue(value_str)
         if not is_valid:
             self.sendError(chat_id, ERROR_MESSAGES.get(error_key, VALUE_INVALID))
-            self.registerNextHandler(message, self.process_budget_value)
+            self.registerNextHandler(message, self.processBudgetValue)
             return
 
         user_state = self.state.getUserState(user_id)
